@@ -4179,3 +4179,6 @@ body.cp-about .cp-plate img { object-position: 40% 50%; }
 @media (min-width: 1880px) { .mast nav a[href="travel.html"], .mast nav a[href="ninety.html"], .mast nav a[href="video.html"] { display: inline-flex; } }
 @media (min-width: 2280px) { .mast nav a[data-more] { display: inline-flex; } }
 @media (max-width: 900px) { .mast, .mast[data-scrolled="true"] { padding-block: 14px; } }
+
+/* Flavor fingerprint (2026-11-19): the dashed ring is the category average, and only when that category has enough other bottles to be one. */
+.gx-key.no-avg .gk-dash, .gx-key.no-avg [data-print-avg] { display: none; }

@@ -59,9 +59,11 @@
   function whenSeen(el, fn) { var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); fn(); } }, { threshold: 0.25 }); io.observe(el); }
 
   // ---- The fingerprint: one luminous shape, its radius at each angle the strength of that flavor, the category average as a dashed ring.
+  // The ring uses the same pinch as the shape, so the dashes sit on the color where the scores match. It is drawn only for a
+  // category with enough other bottles to be an average (the same bar as the percentile line); a handful of peers is not one.
   var PRINT_FS = [
     "precision highp float;",
-    "uniform vec2 u_res; uniform float u_R, u_t, u_grow, u_hover;",
+    "uniform vec2 u_res; uniform float u_R, u_t, u_grow, u_hover, u_avgOn;",
     "uniform float u_val[12]; uniform float u_avg[12]; uniform vec3 u_hue[12];",
     "void main() {",
     "  vec2 p = (gl_FragCoord.xy - 0.5 * u_res) / u_R; p.y = -p.y;",
@@ -73,7 +75,7 @@
     "  float s = f * f * (3.0 - 2.0 * f);",
     "  float pinch = 1.0 - 0.16 * (0.5 - 0.5 * cos(6.2831853 * f));",
     "  float edge = max(0.07, mix(a0, a1, s) * pinch * u_grow) * (1.0 + 0.01 * sin(u_t * 1.4 + ang * 5.0));",
-    "  float avgE = max(0.07, mix(b0, b1, s));",
+    "  float avgE = max(0.07, mix(b0, b1, s) * pinch);",
     "  vec3 col = mix(c0, c1, s);",
     "  float px = 1.4 / u_R;",
     "  float inside = smoothstep(edge + px, edge - px, r);",
@@ -89,7 +91,7 @@
     "  float ring = 0.0; for (int k = 1; k <= 4; k++) ring += smoothstep(px * 1.2, 0.0, abs(r - float(k) * 0.25)) * 0.06;",
     "  float spoke = smoothstep(0.012, 0.0, abs(fract(t + 0.5) - 0.5) * r) * 0.035 * step(r, 1.0);",
     "  float dash = step(0.42, fract(t * 4.0));",
-    "  float avgL = smoothstep(px * 1.6, 0.0, abs(r - avgE)) * 0.9 * dash;",
+    "  float avgL = smoothstep(px * 1.6, 0.0, abs(r - avgE)) * 0.9 * dash * u_avgOn;",
     "  vec3 paper = vec3(1.0, 0.965, 0.918);",
     "  c += paper * (ring + spoke) * (1.0 - inside) + paper * avgL;",
     "  a = clamp(max(a, ring + spoke) + avgL, 0.0, 1.0);",
@@ -112,7 +114,10 @@
     if (best && peers.length > 20 && best.lift > 0.5) { var pct = Math.round(peers.filter(function (q) { return q.f[best.i] < val[best.a]; }).length / peers.length * 100); if (pct >= 60) stat = "More " + LABEL[best.a].toLowerCase() + " than " + pct + "% of " + kind(r.c) + "."; }
     card.querySelector("[data-print-stat]").textContent = stat;
     card.querySelector("[data-print-notes]").innerHTML = (p.t || "").split(" · ").filter(Boolean).map(function (n) { return "<span>" + esc(n) + "</span>"; }).join("");
-    card.querySelector("[data-print-avg]").textContent = "Average " + kind(r.c);
+    var showAvg = peers.length > 20;
+    var avgLabel = card.querySelector("[data-print-avg]");
+    avgLabel.textContent = showAvg ? "Average " + kind(r.c) : "";
+    card.querySelector(".gx-key").classList.toggle("no-avg", !showAvg);
     // Crisp labels in HTML around the shader, each with its score.
     var labels = card.querySelector("[data-print-labels]");
     labels.innerHTML = WHEEL.map(function (a, i) { var ang = i / 12 * Math.PI * 2; return '<span data-a="' + a + '" class="' + (val[a] >= 4 ? "on" : "") + '" style="left:' + (50 + Math.sin(ang) * 45).toFixed(2) + "%;top:" + (50 - Math.cos(ang) * 45).toFixed(2) + '%">' + SHORT[a] + "<b>" + val[a] + "</b></span>"; }).join("");
@@ -123,7 +128,7 @@
     var prog = canvas.__printProg || (canvas.__printProg = program(g, QUAD_VS, PRINT_FS));
     var buf = canvas.__printBuf || (canvas.__printBuf = g.createBuffer());
     g.bindBuffer(g.ARRAY_BUFFER, buf); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
-    var U = {}; ["u_res", "u_R", "u_t", "u_grow", "u_hover", "u_val", "u_avg", "u_hue"].forEach(function (n) { U[n] = g.getUniformLocation(prog, n); });
+    var U = {}; ["u_res", "u_R", "u_t", "u_grow", "u_hover", "u_avgOn", "u_val", "u_avg", "u_hue"].forEach(function (n) { U[n] = g.getUniformLocation(prog, n); });
     var vals = new Float32Array(WHEEL.map(function (a) { return Math.sqrt(val[a] / 10); })), avgs = new Float32Array(WHEEL.map(function (a) { return Math.sqrt(avg[a] / 10); })), hues = new Float32Array([].concat.apply([], WHEEL.map(function (a) { return HUE[a]; })));
     var hover = -1, t0 = 0, raf = 0, alive = true, token = card.__token = {};
     function frame(now) {
@@ -133,7 +138,7 @@
       g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
       g.useProgram(prog); g.bindBuffer(g.ARRAY_BUFFER, buf);
       var loc = g.getAttribLocation(prog, "a_p"); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
-      g.uniform2f(U.u_res, canvas.width, canvas.height); g.uniform1f(U.u_R, R); g.uniform1f(U.u_t, reduce ? 0 : now / 1000); g.uniform1f(U.u_grow, grow); g.uniform1f(U.u_hover, hover);
+      g.uniform2f(U.u_res, canvas.width, canvas.height); g.uniform1f(U.u_R, R); g.uniform1f(U.u_t, reduce ? 0 : now / 1000); g.uniform1f(U.u_grow, grow); g.uniform1f(U.u_hover, hover); g.uniform1f(U.u_avgOn, showAvg ? 1 : 0);
       g.uniform1fv(U.u_val, vals); g.uniform1fv(U.u_avg, avgs); g.uniform3fv(U.u_hue, hues);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       if (!reduce && alive) raf = requestAnimationFrame(frame);

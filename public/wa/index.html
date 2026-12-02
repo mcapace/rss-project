@@ -17,24 +17,19 @@
 <header class="mast">
   <nav aria-label="Sections"><a href="finder.html">Ratings</a><a href="stories.html">Stories</a><a href="guides.html">Guides</a><a href="cocktails.html">Cocktails</a><a href="travel.html">Travel</a><a href="top20.html">Top 20</a><a href="ninety.html">90+ Club</a><a href="video.html">Video</a><a href="producers.html">Producers</a><a href="industry.html">Industry</a></nav>
   <a class="wordmark" href="index.html"><img src="logo.svg" alt="Whisky Advocate" width="620" height="212"></a>
-  <div class="tools"><a class="pill fest-pill" href="#whiskyfest">WhiskyFest · Nov 20</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
+  <div class="tools"><a class="pill fest-pill" href="#whiskyfest">WhiskyFest · See you in 2027</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
 </header>
 
-<section class="home-t20" aria-label="Top 20 Whiskies"><iframe id="home-t20-frame" width="100%" height="950" frameborder="0" scrolling="no" title="Top 20 Whiskies of 2026"></iframe></section>
-<script>
-(function () {
-  var host = location.hostname;
-  var onWa = host === "whiskyadvocate.com" || host.endsWith(".whiskyadvocate.com");
-  document.getElementById("home-t20-frame").src = onWa ? "https://top20.whiskyadvocate.com/embed?theme=shopify" : "/embed?theme=shopify";
-})();
-</script>
-
 <h1 class="sr-only">Whisky Advocate: whisky ratings, reviews, news and cocktails</h1>
-<!-- Front page: the news leads on the left; Ask Whisky Advocate and the taste tools sit beside it, so both are above the fold. -->
+<!-- The news and the question lead. The Top 20 follows in the same first screen, then the rest of the news. -->
 <section class="band front-split" aria-label="Front page">
   <div class="split-news">
     <div class="band-head"><div><span class="mono">Latest</span><h2 class="d2" style="margin-top:10px">News</h2></div><a class="pill" href="stories.html#news">All news</a></div>
     <div class="front" id="front"></div>
+    <section class="home-t20" aria-label="Top 20 Whiskies of 2026">
+      <div class="home-t20-fit"><iframe id="home-t20-frame" width="100%" height="600" frameborder="0" scrolling="no" title="Top 20 Whiskies of 2026"></iframe></div>
+    </section>
+    <div class="dense" id="frontMore"></div>
   </div>
   <aside class="split-ask" aria-labelledby="splitAskTitle">
     <span class="mono">Ask Whisky Advocate</span>
@@ -65,6 +60,13 @@
     <a class="split-all" href="tools.html">All tools <span aria-hidden="true">&rarr;</span></a>
   </aside>
 </section>
+<script>
+(function () {
+  var host = location.hostname;
+  var onWa = host === "whiskyadvocate.com" || host.endsWith(".whiskyadvocate.com");
+  document.getElementById("home-t20-frame").src = onWa ? "https://top20.whiskyadvocate.com/embed?theme=shopify" : "/embed?theme=shopify";
+})();
+</script>
 
 <section class="hero after-stage">
   <div class="ask"><div class="answer" id="answer" aria-live="polite"><div class="answer-head" id="answerFacets"></div><div class="answer-body"><div class="answer-text" id="answerText"></div><div class="answer-picks" id="answerPicks"></div></div></div></div>
@@ -75,19 +77,18 @@
 <section class="band">
   <div class="fest glass" id="whiskyfest">
     <div class="fest-copy">
-      <div class="fest-top"><div class="fest-mark"><img src="img/whiskyfest-logo.png" alt="Whisky Advocate's WhiskyFest New York: whisky, tequila and beyond" width="718" height="232"></div><div class="fest-count" aria-label="Time until WhiskyFest" id="festCount"><div><b data-k="d">20</b><span>days</span></div><div><b data-k="h">00</b><span>hours</span></div><div><b data-k="m">00</b><span>minutes</span></div></div></div>
-      <span class="mono">Friday, November 20 · New York Marriott Marquis</span>
-      <h2 class="d2">Over 100 pours, one night, and the Whisky of the Year announced live.</h2>
-      <p>Seminars 2 to 4pm, the Grand Tasting 6:30 to 9:30pm. Rare and ultra-aged whiskies, the distillers and blenders who made them, and dinner through the night.</p>
-      <div class="actions"><a class="pill solid" href="https://www.tixr.com/groups/whiskyfest/events/whiskyfest-new-york-175967">Buy tickets</a><a class="pill" href="https://www.whiskyfest.com/">Seminars and FAQ</a><a class="pill" href="stories.html#tag=WhiskyFest">WhiskyFest news</a></div>
-      <a class="app-cta fest-app" href="app.html" data-app-link><img src="img/whiskyfest-app.png" alt="" width="56" height="56"><span><strong>Get the WhiskyFest app</strong><em>Tickets, pours, the floor map and the seminars, in your pocket.</em></span><span class="app-cta-go">Download</span></a>
+      <div class="fest-top"><div class="fest-mark"><img src="img/whiskyfest-logo.png" alt="Whisky Advocate's WhiskyFest New York: whisky, tequila and beyond" width="718" height="232"></div><div class="fest-count" aria-label="WhiskyFest New York returns in 2027"><div><b>2027</b><span>next year</span></div></div></div>
+      <span class="mono">New York · November 20, 2026</span>
+      <h2 class="d2">Thank you for a great night. See you next year.</h2>
+      <p>WhiskyFest New York has wrapped. The pours, the seminars, and the Whisky of the Year are in the books. Dates for 2027 will be announced on WhiskyFest.com.</p>
+      <div class="actions"><a class="pill solid" href="https://www.whiskyfest.com/">WhiskyFest.com</a><a class="pill" href="stories.html#tag=WhiskyFest">The night, in stories</a><a class="pill" href="top20.html">Whisky of the Year</a></div>
     </div>
     <div class="fest-art" id="festArt"><div class="fest-slides"><img src="img/whiskyfest-1.jpg" alt="Guests at WhiskyFest New York" class="on"><img src="img/whiskyfest-2.jpg" alt="The Grand Tasting hall" loading="lazy"><img src="img/whiskyfest-3.jpg" alt="Friends at WhiskyFest" loading="lazy"><img src="img/whiskyfest-4.jpg" alt="A table of guests at WhiskyFest" loading="lazy"><img src="img/whiskyfest-5.jpg" alt="Bottles on a distillery table" loading="lazy"><img src="img/whiskyfest-6.jpg" alt="Nosing a glass at WhiskyFest" loading="lazy"></div><div class="fest-dots" id="festDots"></div></div>
     <div class="fest-row fest-tiers4">
-      <a href="https://www.tixr.com/groups/whiskyfest/events/whiskyfest-new-york-175967"><strong>Premium Admission</strong><em>$295</em><span>The Grand Tasting, 6:30 to 9:30pm: over 100 pours, the buffet, a tote and a Glencairn glass</span></a>
-      <a href="https://www.tixr.com/groups/whiskyfest/events/whiskyfest-new-york-175967"><strong>Seminars Only</strong><em>$295</em><span>The afternoon seminars, 2 to 4pm: guided tastings of rare and ultra-aged whiskies</span></a>
-      <a href="https://www.tixr.com/groups/whiskyfest/events/whiskyfest-new-york-175967"><strong>Seminar Package</strong><em>$550</em><span>Seminars plus the Grand Tasting, with VIP entry at 6pm</span></a>
-      <a href="https://www.tixr.com/groups/whiskyfest/events/whiskyfest-new-york-175967"><strong>All-Access</strong><em>$725</em><span>Everything in the Seminar Package plus the All-Access lounge and its pours</span></a>
+      <a href="stories.html#tag=WhiskyFest"><strong>The night</strong><em>Stories</em><span>Dispatches from the Grand Tasting and the seminars.</span></a>
+      <a href="top20.html"><strong>Whisky of the Year</strong><em>Top 20</em><span>The bottle announced live, and the rest of the list.</span></a>
+      <a href="app.html" data-app-link><strong>The app</strong><em>Recap</em><span>The floor, the pours, and the seminars from this year's night.</span></a>
+      <a href="https://www.whiskyfest.com/"><strong>Next year</strong><em>2027</em><span>Dates and cities will be posted on WhiskyFest.com.</span></a>
     </div>
     <div class="fest-news" id="festNews"></div>
   </div>
@@ -191,11 +192,8 @@ WA.ready(function (data) {
   WA.scrollAnswer = function () { var st = document.getElementById("answer"); if (st) window.scrollTo({ top: st.getBoundingClientRect().top + window.scrollY - 120, behavior: "smooth" }); };
   var fresh = data.slice().sort(function (a, b) { return (b.d || "").localeCompare(a.d || "") || b.s - a.s; }).slice(0, 4);
   document.getElementById("fresh").innerHTML = fresh.map(function (r) { return WA.bottleCard(r); }).join("");
-  // WhiskyFest: a live count to the doors, and the latest WhiskyFest stories.
+  // WhiskyFest 2026 has passed. The photos stay, and the latest WhiskyFest stories sit under them.
   (function () {
-    var when = new Date("2026-11-20T18:30:00-05:00"), el = document.getElementById("festCount");
-    function tick() { var ms = Math.max(0, when - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; el.querySelector("[data-k=d]").textContent = d; el.querySelector("[data-k=h]").textContent = String(h).padStart(2, "0"); el.querySelector("[data-k=m]").textContent = String(m).padStart(2, "0"); }
-    tick(); setInterval(tick, 30000);
     var slides = [].slice.call(document.querySelectorAll("#festArt .fest-slides img")), dots = document.getElementById("festDots"), at = 0;
     dots.innerHTML = slides.map(function (_, i) { return '<button type="button" aria-label="Photo ' + (i + 1) + '"' + (i ? "" : ' aria-current="true"') + "></button>"; }).join("");
     function show(i) { at = (i + slides.length) % slides.length; slides.forEach(function (im, k) { im.classList.toggle("on", k === at); }); dots.querySelectorAll("button").forEach(function (d, k) { if (k === at) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); }); }
@@ -351,7 +349,9 @@ WA.ready(function (data) {
       if (!five.length) { front.innerHTML = ""; return; }
       front.setAttribute("role", "region"); front.setAttribute("aria-roledescription", "carousel"); front.setAttribute("aria-label", "Top stories"); front.classList.add("rotator"); front.style.setProperty("--rot-ms", STEP + "ms");
       var rest = news.filter(function (st) { return !five.some(function (f) { return f === st || f.id === st.id; }); }).slice(0, 8);
-      front.innerHTML = '<div class="rot-stage">' + five.map(slide).join("") + '<div class="rot-dots" role="group" aria-label="Choose a top story">' + five.map(dot).join("") + '<button type="button" class="rot-pause"></button></div></div><div class="dense front-list">' + rest.map(WA.storyRow).join("") + "</div>";
+      var more = document.getElementById("frontMore");
+      front.innerHTML = '<div class="rot-stage">' + five.map(slide).join("") + '<div class="rot-dots" role="group" aria-label="Choose a top story">' + five.map(dot).join("") + '<button type="button" class="rot-pause"></button></div></div>';
+      if (more) more.innerHTML = rest.map(WA.storyRow).join("");
       show(0); paintPause(); arm();
     }
     front.addEventListener("click", function (e) {

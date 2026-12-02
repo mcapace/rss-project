@@ -20,7 +20,14 @@
   <div class="tools"><a class="pill fest-pill" href="#whiskyfest">WhiskyFest · Nov 20</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
 </header>
 
-<section class="home-t20" id="homeTop20" hidden aria-roledescription="carousel" aria-label="Top 20 Whiskies"></section>
+<section class="home-t20" aria-label="Top 20 Whiskies"><iframe id="home-t20-frame" width="100%" height="950" frameborder="0" scrolling="no" title="Top 20 Whiskies of 2026"></iframe></section>
+<script>
+(function () {
+  var host = location.hostname;
+  var onWa = host === "whiskyadvocate.com" || host.endsWith(".whiskyadvocate.com");
+  document.getElementById("home-t20-frame").src = onWa ? "https://top20.whiskyadvocate.com/embed?theme=shopify" : "/embed?theme=shopify";
+})();
+</script>
 
 <h1 class="sr-only">Whisky Advocate: whisky ratings, reviews, news and cocktails</h1>
 <!-- Front page: the news leads on the left; Ask Whisky Advocate and the taste tools sit beside it, so both are above the fold. -->
@@ -182,42 +189,6 @@
 <script>
 WA.ready(function (data) {
   WA.scrollAnswer = function () { var st = document.getElementById("answer"); if (st) window.scrollTo({ top: st.getBoundingClientRect().top + window.scrollY - 120, behavior: "smooth" }); };
-  (function () {
-    var root = document.getElementById("homeTop20"); if (!root) return;
-    function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
-    WA.top20(function (list) {
-      var year = list.reduce(function (m, e) { return Math.max(m, e.year || 0); }, 0);
-      var rows = list.filter(function (e) { return e.year === year; }).sort(function (a, b) { return a.rank - b.rank; });
-      if (!rows.length) return;
-      var at = 0;
-      root.hidden = false;
-      root.innerHTML = '<div class="ht20"><header class="ht20-head"><h2>Top 20 Whiskies of <em>' + year + '</em></h2><p class="ht20-by"><span>Presented by</span><img src="https://top20.whiskyadvocate.com/images/logos/oliva-gold.png" alt="Oliva"></p><a class="ht20-full" href="top20.html">View full list</a><p class="ht20-count">All ' + rows.length + ' revealed</p></header><div class="ht20-stage"><button type="button" class="ht20-arrow prev" aria-label="Previous whisky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="ht20-show" id="ht20Show"></div><button type="button" class="ht20-arrow next" aria-label="Next whisky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div class="ht20-jumps" id="ht20Jumps" role="navigation" aria-label="Jump to a rank"></div></div>';
-      var show = document.getElementById("ht20Show"), jumps = document.getElementById("ht20Jumps"), prev = root.querySelector(".prev"), next = root.querySelector(".next");
-      jumps.innerHTML = rows.map(function (e) { return '<button type="button" data-i="' + (e.rank - 1) + '" aria-label="Number ' + e.rank + '"></button>'; }).join("");
-      function slide(e) {
-        var href = e.slug ? WA.bottleHref(e.slug) : "top20.html#" + year;
-        var kicker = e.rank === 1 ? "Whisky of the Year · Whisky Advocate rating" : "No. " + e.rank + " · Whisky Advocate rating";
-        var meta = [e.region, e.abv ? e.abv + " ABV" : "", e.price ? "$" + e.price : ""].filter(Boolean).join(" · ");
-        var pair = e.pair ? '<div class="ht20-pair"><img src="https://top20.whiskyadvocate.com/api/whiskies/' + e.rank + '/cigar" alt=""><span><span class="mono">Paired with</span><strong>' + esc(e.pair) + "</strong></span></div>" : "";
-        return '<div class="ht20-bottle"><span class="ht20-ghost" aria-hidden="true">' + String(e.rank).padStart(2, "0") + '</span>' + (e.img ? '<img src="' + esc(e.img) + '" alt="">' : "") + '</div><a class="ht20-card" href="' + href + '"><span class="ht20-rank">' + e.rank + '</span><span class="ht20-score"><b>' + e.score + '</b><small>Points</small></span><span class="ht20-copy"><span class="mono">' + kicker + "</span><strong>" + esc(e.title) + "</strong><span>" + esc(meta) + '</span></span><span class="ht20-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 16l8-8M10 8h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>' + pair;
-      }
-      function go(i) {
-        at = Math.max(0, Math.min(rows.length - 1, i));
-        show.innerHTML = slide(rows[at]);
-        prev.disabled = at === 0; next.disabled = at === rows.length - 1;
-        jumps.querySelectorAll("button").forEach(function (b, k) { if (k === at) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
-      }
-      root.addEventListener("click", function (e) {
-        if (e.target.closest(".prev")) return go(at - 1);
-        if (e.target.closest(".next")) return go(at + 1);
-        var b = e.target.closest(".ht20-jumps button"); if (b) go(+b.getAttribute("data-i"));
-      });
-      var x0 = null;
-      root.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; }, { passive: true });
-      root.addEventListener("touchend", function (e) { if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 48) go(at + (dx < 0 ? 1 : -1)); }, { passive: true });
-      go(0);
-    });
-  })();
   var fresh = data.slice().sort(function (a, b) { return (b.d || "").localeCompare(a.d || "") || b.s - a.s; }).slice(0, 4);
   document.getElementById("fresh").innerHTML = fresh.map(function (r) { return WA.bottleCard(r); }).join("");
   // WhiskyFest: a live count to the doors, and the latest WhiskyFest stories.

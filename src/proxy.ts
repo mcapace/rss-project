@@ -89,6 +89,8 @@ async function rootHost(request: NextRequest): Promise<NextResponse | null> {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const root = isRootHost(request.headers.get("host") ?? request.nextUrl.host);
+  // The mock homepage frames the carousel at /embed. Its script hides the header only on that path.
+  if (!root && pathname === "/embed") return NextResponse.next();
   if (root) {
     const answered = await rootHost(request);
     if (answered) return answered;

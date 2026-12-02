@@ -4196,53 +4196,5 @@ body.cp-about .cp-plate img { object-position: 40% 50%; }
   .mast .burger { width: 36px; height: 36px; }
 }
 
-/* Homepage Top 20 (2026-12-02): the same opening feature as the current site, this year's list in a carousel. */
-.home-t20 { padding: 18px var(--gutter) 8px; }
-.ht20 { position: relative; overflow: hidden; border-radius: 28px; padding: 32px 28px 18px; color: #fffdf9; text-align: center; background: radial-gradient(70% 55% at 50% 28%, rgba(227,164,67,0.32), transparent 62%), radial-gradient(120% 90% at 50% 100%, #3a2214 0%, #140e0a 58%, #0c0907 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); }
-.ht20-head h2 { font-weight: 500; font-size: clamp(28px, 4vw, 44px); letter-spacing: -0.03em; line-height: 1.05; }
-.ht20-head h2 em { font-style: normal; color: var(--gold); }
-.ht20-by { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
-.ht20-by span { font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255,253,249,0.62); }
-.ht20-by img { height: 28px; width: auto; }
-.ht20-full { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 11px 22px; border-radius: 999px; background: var(--amber); color: #fffdf9; font-size: 13px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
-.ht20-full:hover { background: var(--copper); }
-.ht20-count { margin-top: 12px; font-size: 13px; color: rgba(255,253,249,0.55); }
-.ht20-stage { position: relative; margin-top: 8px; }
-.ht20-arrow { position: absolute; top: 150px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(23,18,13,0.45); color: #fffdf9; backdrop-filter: blur(8px); }
-.ht20-arrow.prev { left: 0; } .ht20-arrow.next { right: 0; background: #1a120c; }
-.ht20-arrow svg { width: 22px; height: 22px; }
-.ht20-arrow:disabled { opacity: 0.35; cursor: default; }
-.ht20-bottle { position: relative; display: grid; place-items: center; min-height: 280px; }
-.ht20-ghost { position: absolute; font-weight: 500; font-size: clamp(160px, 22vw, 260px); line-height: 0.8; letter-spacing: -0.04em; color: transparent; -webkit-text-stroke: 1.5px rgba(227,164,67,0.45); pointer-events: none; }
-.ht20-bottle img { position: relative; height: 250px; width: auto; max-width: 46%; object-fit: contain; filter: drop-shadow(0 18px 24px rgba(0,0,0,0.45)); }
-.ht20-card { display: grid; grid-template-columns: auto auto minmax(0,1fr) auto; gap: 16px; align-items: center; margin: 8px auto 0; max-width: 760px; padding: 16px 18px; border-radius: 18px 18px 0 0; background: rgba(16,12,9,0.88); text-align: left; color: #fffdf9; border: 1px solid rgba(255,253,249,0.08); border-bottom: 0; }
-.ht20-rank { font-weight: 500; font-size: 42px; line-height: 1; color: var(--gold); }
-.ht20-score { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; border: 1.5px solid var(--gold); line-height: 1; }
-.ht20-score b { font-size: 22px; font-weight: 500; }
-.ht20-score small { font-family: var(--mono); font-size: 8px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,253,249,0.6); }
-.ht20-copy { min-width: 0; }
-.ht20-copy .mono { display: block; margin-bottom: 4px; color: rgba(255,253,249,0.55); font-size: 10px; }
-.ht20-copy strong { display: block; font-weight: 500; font-size: 22px; letter-spacing: -0.02em; line-height: 1.15; }
-.ht20-copy span:last-child { display: block; margin-top: 4px; font-size: 13.5px; color: rgba(255,253,249,0.68); }
-.ht20-go { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fffdf9; color: #17120d; }
-.ht20-go svg { width: 18px; height: 18px; }
-.ht20-pair { display: grid; grid-template-columns: 52px minmax(0,1fr); gap: 12px; align-items: center; margin: 0 auto; max-width: 760px; padding: 10px 18px; border-radius: 0 0 18px 18px; background: rgba(10,8,6,0.92); text-align: left; border: 1px solid rgba(255,253,249,0.08); border-top: 1px solid rgba(255,253,249,0.08); }
-.ht20-pair img { width: 52px; height: 52px; object-fit: cover; border-radius: 10px; }
-.ht20-pair .mono { color: rgba(255,253,249,0.5); }
-.ht20-pair strong { display: block; margin-top: 2px; font-weight: 500; font-size: 16px; }
-.ht20-jumps { display: flex; gap: 6px; margin-top: 16px; }
-.ht20-jumps button { flex: 1; height: 4px; padding: 8px 0; border: 0; border-radius: 999px; background: transparent; }
-.ht20-jumps button::before { content: ""; display: block; height: 3px; border-radius: 999px; background: rgba(255,253,249,0.28); }
-.ht20-jumps button[aria-current="true"]::before { background: var(--gold); }
-@media (max-width: 720px) {
-  .ht20 { padding: 24px 14px 14px; border-radius: 22px; }
-  .ht20-arrow { top: 118px; width: 36px; height: 36px; }
-  .ht20-bottle { min-height: 210px; }
-  .ht20-bottle img { height: 190px; }
-  .ht20-ghost { font-size: 140px; }
-  .ht20-card { grid-template-columns: auto auto minmax(0,1fr); padding: 14px; }
-  .ht20-go { display: none; }
-  .ht20-copy strong { font-size: 17px; }
-  .ht20-rank { font-size: 32px; }
-  .ht20-score { width: 58px; height: 58px; }
-}
+/* Homepage Top 20 (2026-12-02): the current site's embed, the same 950px frame. */
+.home-t20 iframe { display: block; width: 100%; max-width: 100%; height: 950px; border: 0; background: #0d0907; }

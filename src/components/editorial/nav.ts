@@ -1,4 +1,4 @@
-import { Activity, Archive, BookOpen, CalendarDays, ClipboardCheck, FileInput, FileText, House, Images, LayoutTemplate, LibraryBig, Newspaper, PenLine, Plus, Rss, Search, Star, type LucideIcon } from "lucide-react";
+import { Activity, Archive, BookOpen, CalendarDays, ClipboardCheck, FileInput, FileText, House, Images, LayoutTemplate, LibraryBig, Newspaper, PenLine, Plus, Rss, Search, Star, Tags, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   href: string;
@@ -38,6 +38,9 @@ export const WORKFLOW_NAV: NavItem[] = [
 
 export const PRINT_NAV: NavItem[] = [
   { href: "/cms/issues", label: "Issues", icon: CalendarDays, match: p => p === "/cms/issues", keywords: "magazine issue winter spring cover buying guide" },
+  { href: "/cms/styles", label: "Styles", icon: Star, match: p => p === "/cms/styles", keywords: "category merge style tequila" },
+  { href: "/cms/tags", label: "Tags", icon: Tags, match: p => p === "/cms/tags", keywords: "rename merge tags" },
+  { href: "/cms/audit", label: "Review report", icon: ClipboardCheck, match: p => p === "/cms/audit", keywords: "triage audit gates missing ratings" },
   { href: "/cms/guide", label: "Editor guide", icon: BookOpen, match: p => p === "/cms/guide", keywords: "help how to publish review issue password" },
   { href: "/cms/print", label: "Print intake", icon: FileInput, match: p => p === "/cms/print" || (p.startsWith("/admin/") && p !== "/admin/new"), keywords: "issues pdf worker extraction inbox" },
   { href: "/admin/new", label: "Upload an issue", icon: Plus, match: p => p === "/admin/new", liveOnly: true, keywords: "new issue upload pdf" },

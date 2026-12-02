@@ -60,7 +60,7 @@ export function ReviewQueue() {
 
   return <>
     <PageHeader icon={ClipboardCheck} title="Review queue" lede="Everything waiting on an editor, oldest first. Open a story to check it against its source, then move it on."
-      actions={<LinkButton href={href("/cms/library", { state: "review" })} icon={ArrowRight}>Open in the library</LinkButton>}>
+      actions={<><LinkButton href={href("/cms/audit")} icon={ArrowRight}>Review report</LinkButton><LinkButton href={href("/cms/library", { state: "review" })} icon={ArrowRight}>Open in the library</LinkButton></>}>
       <div className="ed-toolbar">
         <Chips label="Source" options={SOURCES.map(source => ({ id: source, label: SOURCE_SYSTEM_LABELS[source].short }))} selected={sources} onToggle={source => setSources(current => current.includes(source) ? current.filter(item => item !== source) : [...current, source])} />
         <span className="spacer" />

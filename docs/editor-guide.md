@@ -28,4 +28,6 @@ Open the document and choose History. Every save, including a cleared review, is
 
 ## Password reset
 
-On the sign-in page, choose Email me a reset link. The reply is the same whether or not the address has an account. The link returns to `/login/update`. Supabase must allow that address as a redirect URL.
+On the sign-in page, choose Email me a reset link. The reply is the same whether or not the address has an account. The link opens `/login/update`, where you choose a new password. Supabase must allow that address as a redirect URL.
+
+Tags are renamed under Tags, and near-duplicate styles are merged under Styles. The review report lists what is held and which ratings the public file and the CMS do not share.

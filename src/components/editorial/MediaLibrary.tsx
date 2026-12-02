@@ -32,6 +32,7 @@ export function MediaLibrary({ initialGallery, initialQuery, initialFile = null 
   const [gallery, setGallery] = useState<string | null>(initialGallery);
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [sort, setSort] = useState<"newest" | "name">("newest");
   // Undefined until the editor picks or closes a file; until then a linked file (?file=) opens by itself.
   const [picked, setSelected] = useState<MediaFile | null | undefined>(undefined);
   const [importing, setImporting] = useState(false);
@@ -51,7 +52,7 @@ export function MediaLibrary({ initialGallery, initialQuery, initialFile = null 
   }, [gallery, q]);
 
   const overview = useAsync(`media-library:${brand}`, signal => data.mediaLibrary(brand, signal));
-  const files = useAsync(`media-files:${brand}:${gallery ?? ""}:${q}:${status}:${offset}`, signal => data.mediaFiles(brand, { gallery, q, status: status === "all" ? "" : status, offset, limit: PAGE }, signal), { enabled: !browsing });
+  const files = useAsync(`media-files:${brand}:${gallery ?? ""}:${q}:${status}:${sort}:${offset}`, signal => data.mediaFiles(brand, { gallery, q, status: status === "all" ? "" : status, sort: sort === "name" ? "name" : "", offset, limit: PAGE }, signal), { enabled: !browsing });
   const selected: MediaFile | null = picked !== undefined ? picked : initialFile ? files.data?.files.find(file => file.id === initialFile) ?? null : null;
   const current: MediaGallery | null = useMemo(() => overview.data?.galleries.find(g => g.id === gallery) ?? null, [overview.data, gallery]);
   const totals = overview.data?.totals;
@@ -80,6 +81,7 @@ export function MediaLibrary({ initialGallery, initialQuery, initialFile = null 
           {query && <button type="button" className="ed-icon-button small" aria-label="Clear search" onClick={() => setQuery("")}><X size={13} aria-hidden /></button>}
         </div>
         {!browsing && <Segmented label="Copy status" value={status} onChange={setStatus} options={[{ id: "all", label: "All" }, { id: "stored", label: "In S3" }, { id: "pending", label: "Copying" }, { id: "failed", label: "Not copied" }]} />}
+        {!browsing && <Segmented label="Order" value={sort} onChange={setSort} options={[{ id: "newest", label: "Newest" }, { id: "name", label: "Name" }]} />}
       </div>
     </PageHeader>
 

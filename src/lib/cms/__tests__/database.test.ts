@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CMS_DOCUMENT_KINDS, CMS_MIGRATION_SOURCE_KINDS, type CmsDocument, type CmsDocumentKind, type CmsIngestInput, type CmsIngestResult, type CmsJson, type CmsMigrationInventory, type CmsMigrationSourceInput, type CmsMigrationSourceResult, type CmsPrintIngestResult } from "../types";
+import { CMS_DOCUMENT_KINDS, CMS_MIGRATION_SOURCE_KINDS, type CmsDocument, type CmsDocumentKind, type CmsIngestInput, type CmsIngestResult, type CmsJson, type CmsJsonObject, type CmsMigrationInventory, type CmsMigrationSourceInput, type CmsMigrationSourceResult, type CmsPrintIngestResult } from "../types";
 
 let db: PGlite;
 let inheritedHistoryPrivileges: Array<{ table_name: string; can_update: boolean; can_delete: boolean; can_truncate: boolean }>;
@@ -12,6 +12,7 @@ let preRetentionUpgrade: unknown;
 let postRetentionUpgrade: unknown;
 let postAuxiliaryUpgrade: unknown;
 let postWebArchiveUpgrade: unknown;
+let magazineFixes: { issues: { name: string; season: string | null; year: number | null; sort_key: number }[]; links: Record<string, string | null>; names: Record<string, string | null> };
 
 function source(input: Omit<CmsIngestInput, "source_hash">): CmsIngestInput {
   return { ...input, source_hash: createHash("sha256").update(JSON.stringify(input)).digest("hex") };
@@ -121,7 +122,31 @@ beforeAll(async () => {
       preservedImportId = imported.document_id;
       preRetentionUpgrade = await storedImport(upgradeDocumentId);
     }
+    let magazineDocs: Record<string, string> | undefined;
+    if (file.endsWith("_cms_magazine_issue_fixes.sql")) {
+      // Issues as cms_magazine_and_styles left them: a typo, a five-digit year, Winter ordered first, reviews with stray spaces.
+      const ids: Record<string, string> = {};
+      for (const [name, season, year, sort] of [["Fall 2023", "Fall", 2023, 20230], ["Fal 2023", null, 2023, 20230], ["Winter 20222", "Winter", 2022, 20220], ["Fall 2025", "Fall", 2025, 20253], ["Winter 2025", "Winter", 2025, 20250]] as const) {
+        ids[name] = (await db.query<{ id: string }>("INSERT INTO public.cms_magazine_issues (brand,name,slug,season,year,sort_key) VALUES ('wa',$1,public.cms_slugify($1),$2,$3,$4) RETURNING id", [name, season, year, sort])).rows[0].id;
+      }
+      magazineDocs = {};
+      for (const [key, issue] of [["typo", "Fal 2023"], ["spaced", "Winter 2025"], ["year", "Winter 20222"]] as const) {
+        const doc = await ingest(morweb(`Posts:magazine-${key}`, { kind: "rating", title: `A ${key} bottle`, metadata: { rating: { score: 90, issue: issue === "Winter 2025" ? " Winter 2025 " : issue } } }));
+        await db.query("UPDATE public.cms_documents SET magazine_issue_id=$1 WHERE id=$2", [ids[issue], doc.document_id]);
+        magazineDocs[key] = doc.document_id;
+      }
+      magazineDocs.story = (await ingest(morweb("Posts:magazine-story", { metadata: { tags: ["Bourbon", "summer 2017"] } }))).document_id;
+      magazineDocs.twoTags = (await ingest(morweb("Posts:magazine-two-tags", { metadata: { tags: ["Spring 2018", "Fall 2018"] } }))).document_id;
+    }
     await db.exec(readFileSync(path.join(migrationDir, file), "utf8"));
+    if (magazineDocs) {
+      const links: Record<string, string | null> = {}, names: Record<string, string | null> = {};
+      for (const [key, id] of Object.entries(magazineDocs)) {
+        const row = (await db.query<{ issue: string | null; named: string | null }>("SELECT i.name AS issue, d.metadata #>> '{rating,issue}' AS named FROM public.cms_documents d LEFT JOIN public.cms_magazine_issues i ON i.id = d.magazine_issue_id WHERE d.id=$1", [id])).rows[0];
+        links[key] = row.issue; names[key] = row.named;
+      }
+      magazineFixes = { issues: (await db.query<{ name: string; season: string | null; year: number | null; sort_key: number }>("SELECT name, season, year, sort_key FROM public.cms_magazine_issues ORDER BY sort_key DESC, name")).rows, links, names };
+    }
     if (upgradeDocumentId) postRetentionUpgrade = await storedImport(upgradeDocumentId);
     if (file.endsWith("_cms_migration_sources.sql") && preservedImportId) postAuxiliaryUpgrade = await storedImport(preservedImportId);
     if (file.endsWith("_cms_web_archive_sources.sql") && preservedImportId) postWebArchiveUpgrade = await storedImport(preservedImportId);
@@ -134,7 +159,7 @@ beforeAll(async () => {
 }, 60_000);
 
 beforeEach(async () => {
-  await db.exec("RESET ROLE; TRUNCATE public.cms_migration_sources, public.cms_document_revisions, public.cms_source_snapshots, public.cms_documents, public.article_images, public.articles, public.issues CASCADE;");
+  await db.exec("RESET ROLE; TRUNCATE public.cms_migration_sources, public.cms_document_revisions, public.cms_source_snapshots, public.cms_documents, public.article_images, public.articles, public.issues, public.cms_magazine_issues CASCADE;");
   await db.exec("SET ROLE service_role;");
 });
 
@@ -815,5 +840,74 @@ describe("magazine issues", () => {
     await db.query("SELECT public.cms_publish_document($1::uuid,$2::integer,NULL,'editor@example.test')", [rating.document_id, rating.revision]);
     expect((await db.query("SELECT name FROM public.cms_public_magazine_issues('wa') WHERE name='Spring 2027'")).rows).toHaveLength(1);
     expect((await db.query<{ name: string }>("SELECT name FROM public.cms_styles WHERE brand='wa' AND family='agave'")).rows.map(row => row.name)).toContain("Mezcal");
+  });
+});
+
+describe("magazine issue fixes", () => {
+  const issue = async (name: string, season: string | null = null, year: number | null = null, extra: Partial<Record<"cover" | "digital", string>> = {}) =>
+    (await db.query<{ result: { id: string; name: string } }>("SELECT public.cms_save_magazine_issue('wa', NULL, $1, $2, $3, NULL, $4, '', '', $5, 'editor@example.test') AS result", [name, season, year, extra.cover ?? "", extra.digital ?? ""])).rows[0].result;
+
+  it("folds the misspelled issues into the real ones and orders Winter as the year's last issue", () => {
+    expect(magazineFixes.issues.map(row => row.name)).toEqual(["Winter 2025", "Fall 2025", "Fall 2023", "Winter 2022", "Summer 2017"]);
+    expect(magazineFixes.issues.find(row => row.name === "Winter 2022")).toMatchObject({ season: "Winter", year: 2022, sort_key: 20224 });
+    expect(magazineFixes.links).toMatchObject({ typo: "Fall 2023", year: "Winter 2022", spaced: "Winter 2025" });
+    expect(magazineFixes.names).toMatchObject({ typo: "Fall 2023", year: "Winter 2022", spaced: "Winter 2025" });
+  });
+
+  it("puts a story tagged with one season and year in that issue, and leaves a story with two alone", () => {
+    expect(magazineFixes.links.story).toBe("Summer 2017");
+    expect(magazineFixes.links.twoTags).toBeNull();
+  });
+
+  it("names an issue from its season and year, refuses duplicates and bad links, and renames it on its reviews", async () => {
+    const spring = await issue("", "spring", 2027);
+    expect(spring.name).toBe("Spring 2027");
+    await expect(issue("spring 2027")).rejects.toThrow("There is already an issue called spring 2027");
+    await expect(issue("Summer 2027", "Summer", 2027, { digital: "javascript:alert(1)" })).rejects.toThrow("digital edition must be an https link");
+    await expect(issue("Summer 2027", "Summer", 2027, { cover: "http://example.com/a.jpg" })).rejects.toThrow("cover image must be an https link");
+    const rating = await ingest(morweb("Posts:rename", { kind: "rating", title: "A bottle", metadata: { rating: { score: 92, issue: "Spring 2027" } } }));
+    expect((await db.query<{ name: string }>("SELECT i.name FROM public.cms_documents d JOIN public.cms_magazine_issues i ON i.id=d.magazine_issue_id WHERE d.id=$1", [rating.document_id])).rows[0].name).toBe("Spring 2027");
+    await db.query("SELECT public.cms_save_magazine_issue('wa', $1, 'Spring 2027 Buying Guide', 'Spring', 2027, NULL, '', '', '', '', 'editor@example.test')", [spring.id]);
+    expect((await db.query<{ named: string }>("SELECT metadata #>> '{rating,issue}' AS named FROM public.cms_documents WHERE id=$1", [rating.document_id])).rows[0].named).toBe("Spring 2027 Buying Guide");
+  });
+
+  it("moves a document between issues with a revision, and keeps a review's issue name in step", async () => {
+    const fall = await issue("", "Fall", 2026), winter = await issue("", "Winter", 2026);
+    const rating = await ingest(morweb("Posts:move", { kind: "rating", title: "A bottle", metadata: { rating: { score: 90 } } }));
+    const moved = (await db.query<{ result: CmsDocument & { magazine_issue_id: string } }>("SELECT public.cms_set_document_magazine_issue($1::uuid, $2, $3::uuid, 'editor@example.test') AS result", [rating.document_id, rating.revision, fall.id])).rows[0].result;
+    expect(moved.magazine_issue_id).toBe(fall.id);
+    expect((moved.metadata.rating as CmsJsonObject).issue).toBe("Fall 2026");
+    expect(moved.revision).toBe(rating.revision + 1);
+    expect((await db.query<{ reason: string }>("SELECT reason FROM public.cms_document_revisions WHERE document_id=$1 ORDER BY revision DESC LIMIT 1", [rating.document_id])).rows[0].reason).toBe("issue");
+    await expect(db.query("SELECT public.cms_set_document_magazine_issue($1::uuid, $2, $3::uuid, 'editor@example.test')", [rating.document_id, rating.revision, winter.id])).rejects.toThrow("revision_conflict");
+    const cleared = (await db.query<{ result: CmsDocument & { magazine_issue_id: string | null } }>("SELECT public.cms_set_document_magazine_issue($1::uuid, $2, NULL, 'editor@example.test') AS result", [rating.document_id, moved.revision])).rows[0].result;
+    expect(cleared.magazine_issue_id).toBeNull();
+    expect((cleared.metadata.rating as CmsJsonObject).issue).toBeUndefined();
+    await db.exec("RESET ROLE; INSERT INTO public.cms_magazine_issues (brand,name,slug) VALUES ('ws','Fall 2026','fall-2026'); SET ROLE service_role;");
+    const other = (await db.query<{ id: string }>("SELECT id FROM public.cms_magazine_issues WHERE brand='ws'")).rows[0].id;
+    await expect(db.query("SELECT public.cms_set_document_magazine_issue($1::uuid, $2, $3::uuid, 'editor@example.test')", [rating.document_id, cleared.revision, other])).rejects.toThrow("same publication");
+  });
+
+  it("lists issues newest first with counts, and publicly only once a review or story is live", async () => {
+    const fall = await issue("", "Fall", 2026), winter = await issue("", "Winter", 2026), spring = await issue("", "Spring", 2026);
+    await ingest(morweb("Posts:live-story", { metadata: { tags: ["Winter 2026"] } }));
+    const story = (await db.query<{ id: string }>("SELECT id FROM public.cms_documents WHERE source_key='Posts:live-story'")).rows[0].id;
+    await db.query("UPDATE public.cms_documents SET magazine_issue_id=$1 WHERE id=$2", [winter.id, story]);
+    await ingest(morweb("Posts:fall-draft", { kind: "rating", title: "Draft", publication_state: "draft", published_at: null, metadata: { rating: { score: 90, issue: "Fall 2026" } } }));
+    const summaries = (await db.query<{ name: string; ratings: number; stories: number; live_stories: number }>("SELECT name, ratings::int, stories::int, live_stories::int FROM public.cms_magazine_issue_summaries(ARRAY['wa'])")).rows;
+    expect(summaries.map(row => row.name)).toEqual(["Winter 2026", "Fall 2026", "Spring 2026"]);
+    expect(summaries[0]).toMatchObject({ stories: 1, live_stories: 1 });
+    expect(summaries[1]).toMatchObject({ ratings: 1 });
+    const live = (await db.query<{ name: string; stories: number }>("SELECT name, stories::int FROM public.cms_public_magazine_issues('wa')")).rows;
+    expect(live).toEqual([{ name: "Winter 2026", stories: 1 }]);
+    expect([fall.id, spring.id]).toHaveLength(2);
+  });
+
+  it("links a print candidate to the magazine issue named like its print issue", async () => {
+    const winter = await issue("", "Winter", 2026);
+    await db.exec("RESET ROLE; INSERT INTO public.issues (id, brand, issue_id, issue_label, pdf_key) VALUES ('11111111-2222-4333-8444-555555555555','wa','2026-winter','Winter 2026','wa/winter-2026.pdf'); SET ROLE service_role;");
+    const doc = await ingest(morweb("Posts:print-candidate", { kind: "rating", title: "From print", issue_uuid: "11111111-2222-4333-8444-555555555555", metadata: { rating: { score: 88 } } }));
+    const row = (await db.query<{ magazine_issue_id: string; named: string }>("SELECT magazine_issue_id, metadata #>> '{rating,issue}' AS named FROM public.cms_documents WHERE id=$1", [doc.document_id])).rows[0];
+    expect(row).toEqual({ magazine_issue_id: winter.id, named: "Winter 2026" });
   });
 });

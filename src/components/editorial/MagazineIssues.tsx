@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Pencil, Plus } from "lucide-react";
-import { BRAND_NAMES, formatDateTime, relativeTime } from "@/lib/editorial/helpers";
+import { CalendarClock, CalendarDays, Pencil, Plus, Send } from "lucide-react";
+import { BRAND_NAMES, formatDateTime, localInputToIso, relativeTime } from "@/lib/editorial/helpers";
+import type { MagazineIssuePublishResult } from "@/lib/editorial/data";
 import { MAGAZINE_SEASONS, type MagazineIssue, type MagazineIssueFields, type MagazineSeason } from "@/lib/cms/magazine";
 import { useEditorial } from "./EditorialProvider";
 import { useAsync } from "./hooks";
-import { Button, Card, Dialog, Empty, Field, Notice, PageHeader, SkeletonRows } from "./ui";
+import { Button, Card, Dialog, Empty, Field, LinkButton, Notice, PageHeader, Segmented, SkeletonRows } from "./ui";
 
 type Form = { name: string; season: MagazineSeason | ""; year: string; on_sale: string; cover_url: string; collage_url: string; blurb: string; digital_url: string };
 
@@ -69,19 +70,83 @@ function IssueDialog({ issue, onClose, onSaved }: { issue: MagazineIssue | null;
   </Dialog>;
 }
 
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * Publish or schedule a whole issue: every story and review in it that is ready. Items still flagged in the review
+ * queue stay back, and so does anything an editor took down; the result lists what did not go and why.
+ */
+function PublishIssueDialog({ issue, onClose, onDone }: { issue: MagazineIssue; onClose: () => void; onDone: () => void }) {
+  const { data, href, toast } = useEditorial();
+  const [mode, setMode] = useState<"now" | "schedule">("now");
+  const [when, setWhen] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<MagazineIssuePublishResult | null>(null);
+  const live = issue.live_ratings + issue.live_stories;
+
+  async function publish() {
+    const at = mode === "schedule" ? localInputToIso(when) : null;
+    if (mode === "schedule" && (!at || Date.parse(at) <= Date.now())) { setError("Choose a time in the future to schedule the issue."); return; }
+    setBusy(true); setError(null);
+    try {
+      const done = await data.publishMagazineIssue(issue.id, at);
+      setResult(done);
+      onDone();
+      const back = done.skipped.length ? ` ${done.skipped.length} stayed back.` : "";
+      toast(done.published ? `${plural(done.published, "item")} ${at ? "scheduled" : "published"} in ${done.name}.${back}` : `Nothing new went out in ${done.name}.${back}`, done.published ? "success" : "error");
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "The issue could not be published."); }
+    finally { setBusy(false); }
+  }
+
+  const action = mode === "schedule" ? `Schedule ${plural(issue.ready, "item")}` : `Publish ${plural(issue.ready, "item")} now`;
+  return <Dialog open onClose={onClose} title={`Publish ${issue.name}`}
+    description="Every story and review in the issue that is ready goes live together, or at the time you choose."
+    footer={result ? <Button variant="primary" onClick={onClose}>Done</Button>
+      : <><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" icon={mode === "schedule" ? CalendarClock : Send} onClick={() => void publish()} disabled={busy || (mode === "schedule" && !when)}>{busy ? "Working…" : action}</Button></>}>
+    <div style={{ display: "grid", gap: 14 }}>
+      {error && <Notice tone="error">{error}</Notice>}
+      {result ? <>
+        <Notice tone={result.published ? "success" : "warning"}>
+          {result.published ? `${plural(result.published, "item")} ${mode === "schedule" ? "scheduled" : "published"}.` : "Nothing new went out."}
+          {result.already ? ` ${result.already} already live.` : ""}{result.unpublished ? ` ${result.unpublished} taken down and left down.` : ""}
+        </Notice>
+        {result.skipped.length > 0 && <div style={{ fontSize: 13 }}>
+          <strong>{plural(result.skipped.length, "item")} stayed back</strong>
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{result.skipped.slice(0, 15).map(item => <li key={item.id}><a className="ed-link" href={href(`/cms/doc/${item.id}`)}>{item.title || "Untitled"}</a>: {/requiring review/i.test(item.reason) ? "still in the review queue." : item.reason}</li>)}</ul>
+          {result.skipped.length > 15 && <p className="muted">And {result.skipped.length - 15} more.</p>}
+        </div>}
+      </> : <>
+        <p style={{ margin: 0, fontSize: 14 }}>
+          <strong>{plural(issue.ready, "item")}</strong> ready to go: drafts and items under review in this issue.
+          {live ? ` ${live} already live.` : ""}
+          {issue.scheduled ? ` ${issue.scheduled} already scheduled.` : ""}
+        </p>
+        {issue.held > 0 && <Notice tone="warning">{plural(issue.held, "item")} still in the review queue {issue.held === 1 ? "stays" : "stay"} back until {issue.held === 1 ? "it is" : "they are"} resolved. <LinkButton size="sm" href={href("/cms/review")}>Open the review queue</LinkButton></Notice>}
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Anything taken down stays down. A review without a score or tasting note stays back, and is listed when you publish.</p>
+        <Segmented label="When" options={[{ id: "now", label: "Now" }, { id: "schedule", label: "Schedule" }]} value={mode} onChange={setMode} />
+        {mode === "schedule" && <Field label="Go live at" htmlFor="ed-issue-when" hint="Your local time. The issue stays off the site, finder and magazine page until then.">
+          <input id="ed-issue-when" type="datetime-local" className="ed-input" value={when} onChange={event => setWhen(event.target.value)} />
+        </Field>}
+      </>}
+    </div>
+  </Dialog>;
+}
+
 export function MagazineIssues() {
   const { brand, data, href, mutationVersion, refresh, toast } = useEditorial();
   const issues = useAsync(`magazine-issues:${brand}:${mutationVersion}`, signal => data.listMagazineIssues(brand, signal));
   const [editing, setEditing] = useState<MagazineIssue | "new" | null>(null);
+  const [publishing, setPublishing] = useState<MagazineIssue | null>(null);
   const create = <Button variant="primary" icon={Plus} onClick={() => setEditing("new")}>New issue</Button>;
 
   return <>
-    <PageHeader icon={CalendarDays} title="Issues" lede="The magazine's issues, newest first. An issue appears in the ratings finder and on the magazine page once one of its reviews or stories is live." actions={create} />
+    <PageHeader icon={CalendarDays} title="Issues" lede="The magazine's issues, newest first. Publish puts every ready story and review in an issue live at once, now or at a set time. An issue appears in the ratings finder and on the magazine page once one of its reviews or stories is live." actions={create} />
     {issues.error && <div style={{ marginBottom: 16 }}><Notice tone="error">{issues.error}</Notice></div>}
     {issues.loading && !issues.data ? <Card><SkeletonRows rows={6} /></Card> : !issues.data?.length ? <Card><Empty icon={CalendarDays} title="No issues yet" text="Create an issue, then put stories and reviews in it." action={create} /></Card> : <Card pad={false} className="still">
       <div className="ed-table-wrap">
         <table className="ed-table">
-          <thead><tr><th>Issue</th><th className="num">Reviews</th><th className="num">Stories</th><th className="num">Live</th><th className="num">Updated</th><th /></tr></thead>
+          <thead><tr><th>Issue</th><th className="num">Reviews</th><th className="num">Stories</th><th className="num">Live</th><th className="num">Ready</th><th className="num">Updated</th><th /></tr></thead>
           <tbody>
             {issues.data.map(issue => {
               const live = issue.live_ratings + issue.live_stories;
@@ -90,8 +155,12 @@ export function MagazineIssues() {
                 <td className="num">{issue.ratings}</td>
                 <td className="num">{issue.stories}</td>
                 <td className="num" title={live ? "Shown on the site" : "Not on the site until a review or story is live"}>{live}{issue.scheduled ? <small className="muted"> +{issue.scheduled} scheduled</small> : null}</td>
+                <td className="num" title={issue.held ? `${issue.held} more in the review queue` : undefined}>{issue.ready || <span className="muted">0</span>}{issue.held ? <small className="muted"> +{issue.held} in review</small> : null}</td>
                 <td className="num muted" title={issue.updated_at ? formatDateTime(issue.updated_at) : undefined}>{issue.updated_at ? relativeTime(issue.updated_at) : "—"}</td>
-                <td className="num"><Button size="sm" icon={Pencil} onClick={() => setEditing(issue)}>Edit</Button></td>
+                <td className="num"><div style={{ display: "inline-flex", gap: 6 }}>
+                  {issue.ready > 0 && <Button size="sm" variant="primary" icon={Send} onClick={() => setPublishing(issue)}>Publish</Button>}
+                  <Button size="sm" icon={Pencil} onClick={() => setEditing(issue)}>Edit</Button>
+                </div></td>
               </tr>;
             })}
           </tbody>
@@ -100,5 +169,6 @@ export function MagazineIssues() {
     </Card>}
     {editing && <IssueDialog key={editing === "new" ? "new" : editing.id} issue={editing === "new" ? null : editing} onClose={() => setEditing(null)}
       onSaved={saved => { const created = editing === "new"; setEditing(null); toast(`${saved.name} ${created ? "created" : "saved"}.`, "success"); refresh(); }} />}
+    {publishing && <PublishIssueDialog key={publishing.id} issue={publishing} onClose={() => setPublishing(null)} onDone={refresh} />}
   </>;
 }

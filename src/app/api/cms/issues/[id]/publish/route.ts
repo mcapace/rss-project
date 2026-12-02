@@ -1,11 +1,9 @@
-import { after } from "next/server";
 import { requireCmsUser } from "@/lib/cms/auth-server";
 import { assertSameOrigin, CmsError, readJson } from "@/lib/cms/access";
 import { cmsDb, databaseError } from "@/lib/cms/db";
 import { isUuid } from "@/lib/cms/validation";
 import { cmsFailure, cmsJson } from "@/lib/cms/http";
-import type { CmsDocument } from "@/lib/cms/types";
-import { embeddingsConfigured, refreshDocumentEmbeddings } from "@/lib/editorial/server/embeddings";
+import { refreshEmbeddingsAfter } from "@/lib/editorial/server/refresh-published";
 
 export const runtime = "nodejs";
 
@@ -54,16 +52,7 @@ export async function POST(request: Request, context: Context) {
     const { data, error } = await db.rpc("cms_publish_issue", { p_issue_uuid: id, p_publish_at: publishAt, p_actor: user.id });
     if (error) publishError(error);
     const result = data as PublishRow;
-    const ids = Array.isArray(result.published_ids) ? result.published_ids : [];
-    if (embeddingsConfigured() && ids.length) {
-      after(async () => {
-        for (const documentId of ids) {
-          const { data: saved } = await cmsDb().from("cms_documents").select("*").eq("id", documentId).maybeSingle();
-          if (!saved) continue;
-          await refreshDocumentEmbeddings(cmsDb(), saved as CmsDocument).catch(failure => console.error(`Embedding refresh failed for ${documentId}:`, failure instanceof Error ? failure.message : failure));
-        }
-      });
-    }
+    refreshEmbeddingsAfter(result.published_ids);
     return cmsJson({ issue_uuid: result.issue_uuid, published: result.published, already: result.already, unpublished: result.unpublished ?? 0, skipped: result.skipped ?? [] });
   } catch (error) { return cmsFailure(error); }
 }

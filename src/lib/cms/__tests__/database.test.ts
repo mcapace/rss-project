@@ -923,3 +923,38 @@ describe("magazine issue fixes", () => {
     expect(row).toEqual({ magazine_issue_id: winter.id, named: "Winter 2026" });
   });
 });
+
+describe("publishing a magazine issue", () => {
+  it("publishes or schedules every ready story and review, and leaves flagged, incomplete and taken-down ones", async () => {
+    const winter = (await db.query<{ result: { id: string } }>("SELECT public.cms_save_magazine_issue('wa', NULL, '', 'Winter', 2026, NULL, '', '', '', '', 'editor@example.test') AS result")).rows[0].result;
+    const rating = (key: string, state: string, rating: CmsJsonObject, extra: CmsJsonObject = {}) =>
+      ingest(morweb(`Posts:${key}`, { kind: "rating", title: key, publication_state: state as CmsIngestInput["publication_state"], published_at: state === "published" ? "2026-01-01T00:00:00Z" : null, metadata: { rating: { issue: "Winter 2026", ...rating }, ...extra } }));
+    const ready = await rating("ready", "draft", { score: 93 });
+    await rating("flagged", "review", { score: 91 }, { review: { required: true, reasons: ["review_spreadsheet_import"] } });
+    await rating("no-score", "draft", {});
+    await rating("taken-down", "unpublished", { score: 88 });
+    await rating("live", "published", { score: 90 });
+
+    const counts = async () => (await db.query<{ ready: number; held: number; scheduled: number }>("SELECT ready::int, held::int, scheduled::int FROM public.cms_magazine_issue_summaries(ARRAY['wa']) WHERE id=$1", [winter.id])).rows[0];
+    expect(await counts()).toEqual({ ready: 2, held: 1, scheduled: 0 });
+
+    const later = new Date(Date.now() + 86_400_000).toISOString();
+    const result = (await db.query<{ result: { name: string; published: number; already: number; unpublished: number; published_ids: string[]; skipped: { title: string; reason: string }[] } }>(
+      "SELECT public.cms_publish_magazine_issue($1::uuid, $2::timestamptz, 'editor@example.test') AS result", [winter.id, later])).rows[0].result;
+    expect(result).toMatchObject({ name: "Winter 2026", published: 1, already: 1, unpublished: 1, published_ids: [ready.document_id] });
+    expect(result.skipped.map(item => item.title).sort()).toEqual(["flagged", "no-score"]);
+    expect(result.skipped.find(item => item.title === "flagged")?.reason).toMatch(/requiring review/);
+    expect(result.skipped.find(item => item.title === "no-score")?.reason).toMatch(/score/);
+    expect(await counts()).toEqual({ ready: 1, held: 1, scheduled: 1 });
+    expect((await db.query("SELECT name FROM public.cms_public_magazine_issues('wa') WHERE id=$1", [winter.id])).rows).toHaveLength(1);
+    expect((await db.query<{ state: string }>("SELECT publication_state AS state FROM public.cms_documents WHERE source_key='Posts:taken-down'")).rows[0].state).toBe("unpublished");
+
+    await expect(db.query("SELECT public.cms_publish_magazine_issue(gen_random_uuid(), NULL, 'editor@example.test')")).rejects.toThrow("Issue not found");
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`SET ROLE ${role}`);
+      await expect(db.exec("SELECT public.cms_publish_magazine_issue(gen_random_uuid(),NULL,'x')")).rejects.toThrow("permission denied");
+      await db.exec("RESET ROLE");
+    }
+    await db.exec("SET ROLE service_role");
+  });
+});

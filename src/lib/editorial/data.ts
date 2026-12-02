@@ -59,6 +59,8 @@ export type IssuePublishResult = {
   issue_uuid: string;
   published: number;
   already: number;
+  /** Items in the issue an editor unpublished: publishing the issue leaves them down. */
+  unpublished: number;
   skipped: { id: string; title: string; reason: string }[];
 };
 
@@ -432,6 +434,7 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       if (issue.status !== "review" && issue.status !== "published") throw new DataError(422, "This issue is not ready to publish", "validation_failed");
       const waiting = store.documents.filter(doc => doc.issue_uuid === id && (doc.publication_state === "draft" || doc.publication_state === "review"));
       const already = store.documents.filter(doc => doc.issue_uuid === id && doc.publication_state === "published").length;
+      const unpublished = store.documents.filter(doc => doc.issue_uuid === id && doc.publication_state === "unpublished").length;
       let published = 0;
       const skipped: IssuePublishResult["skipped"] = [];
       for (const doc of waiting) {
@@ -442,7 +445,7 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
           skipped.push({ id: doc.id, title: doc.title, reason: error instanceof Error ? error.message : "Could not publish" });
         }
       }
-      return { issue_uuid: id, published, already, skipped };
+      return { issue_uuid: id, published, already, unpublished, skipped };
     },
     async createDocument(input) {
       await latency();

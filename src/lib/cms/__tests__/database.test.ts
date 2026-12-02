@@ -769,11 +769,12 @@ describe("publishing from the workspace", () => {
     const takenDown = await ingest(morweb("Posts:issue-down", { title: "Taken down", issue_uuid: id, publication_state: "published", published_at: "2026-01-02T15:00:00Z" }));
     await db.query("SELECT public.cms_unpublish_document($1::uuid,$2::integer,'editor@example.test')", [takenDown.document_id, 1]);
     const later = new Date(Date.now() + 2 * 864e5).toISOString();
-    const result = (await db.query<{ result: { published: number; already: number; skipped: { id: string; title: string }[]; published_ids: string[] } }>(
+    const result = (await db.query<{ result: { published: number; already: number; unpublished: number; skipped: { id: string; title: string }[]; published_ids: string[] } }>(
       "SELECT public.cms_publish_issue($1::uuid,$2::timestamptz,'editor@example.test') AS result", [id, later],
     )).rows[0].result;
     expect(result.published).toBe(2);
     expect(result.already).toBe(1);
+    expect(result.unpublished).toBe(1);
     expect(result.published_ids).toEqual(expect.arrayContaining([ready.document_id, rated.document_id]));
     expect(result.skipped.map(row => row.id)).toEqual([held.document_id]);
     expect(result.skipped[0].title).toBe("Held entry");

@@ -13,6 +13,7 @@ type PublishRow = {
   issue_uuid: string;
   published: number;
   already: number;
+  unpublished?: number;
   published_ids: string[];
   skipped: { id: string; title: string; reason: string }[];
 };
@@ -27,7 +28,8 @@ function publishError(error: { code?: string; message?: string }): never {
 /**
  * Publish or schedule every document in one issue that is ready for the website.
  * Body: { publish_at? } — a future time schedules the issue; omitted means now.
- * Items that still need review, or that are missing text or a score, stay as they are.
+ * Items that still need review, or that are missing text or a score, stay as they are, and so do items an editor
+ * unpublished (counted in `unpublished`).
  */
 type Context = { params: Promise<{ id: string }> };
 
@@ -62,6 +64,6 @@ export async function POST(request: Request, context: Context) {
         }
       });
     }
-    return cmsJson({ issue_uuid: result.issue_uuid, published: result.published, already: result.already, skipped: result.skipped ?? [] });
+    return cmsJson({ issue_uuid: result.issue_uuid, published: result.published, already: result.already, unpublished: result.unpublished ?? 0, skipped: result.skipped ?? [] });
   } catch (error) { return cmsFailure(error); }
 }

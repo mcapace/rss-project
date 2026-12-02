@@ -117,14 +117,15 @@ export function Library({ initial }: { initial: LibraryInitial }) {
     const at = when ? localInputToIso(when) : null;
     if (when && !at) { toast("The publish time is not a valid date.", "error"); return; }
     const lead = at ? "Schedule every ready item in this issue?" : "Publish every ready item in this issue now?";
-    if (!window.confirm(`${lead} Items that still need a review stay held.`)) return;
+    if (!window.confirm(`${lead} Items that still need a review stay held, and anything unpublished stays down.`)) return;
     setBusy(true);
     try {
       const result = await data.publishIssue(issue, at);
       setIssueResult(result);
       refresh();
       const held = result.skipped.length ? ` ${result.skipped.length} still held.` : "";
-      toast(result.published ? `${result.published} ${at ? "scheduled" : "published"}.${held}` : `Nothing new went out.${held}`, result.skipped.length && !result.published ? "error" : "success");
+      const down = result.unpublished ? ` ${result.unpublished} left unpublished.` : "";
+      toast(result.published ? `${result.published} ${at ? "scheduled" : "published"}.${held}${down}` : `Nothing new went out.${held}${down}`, result.skipped.length && !result.published ? "error" : "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "The issue could not be published.", "error");
     } finally {
@@ -186,7 +187,7 @@ export function Library({ initial }: { initial: LibraryInitial }) {
         <Button size="sm" icon={Send} disabled={busy} onClick={() => void publishIssue(null)}>Publish issue</Button>
         <input type="datetime-local" className="ed-input" aria-label="Schedule the issue for" value={issueWhen} onChange={event => setIssueWhen(event.target.value)} style={{ width: "auto" }} />
         <Button size="sm" icon={CalendarClock} disabled={busy || !issueWhen} onClick={() => void publishIssue(issueWhen)}>Schedule issue</Button>
-        {issueResult && <span>{issueResult.published ? `${issueResult.published} published` : "Nothing new published"}{issueResult.already ? ` · ${issueResult.already} already live` : ""}{issueResult.skipped.length ? ` · ${issueResult.skipped.length} still held` : ""}</span>}
+        {issueResult && <span>{issueResult.published ? `${issueResult.published} published` : "Nothing new published"}{issueResult.already ? ` · ${issueResult.already} already live` : ""}{issueResult.skipped.length ? ` · ${issueResult.skipped.length} still held` : ""}{issueResult.unpublished ? ` · ${issueResult.unpublished} left unpublished` : ""}</span>}
       </div>}
     </PageHeader>
 

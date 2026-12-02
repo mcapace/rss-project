@@ -903,6 +903,18 @@ describe("magazine issue fixes", () => {
     expect([fall.id, spring.id]).toHaveLength(2);
   });
 
+  it("takes a spreadsheet review with blank cells into its issue, and a second import of the row updates it", async () => {
+    const spring = await issue("", "Spring", 2027);
+    const row = { brand: "wa", kind: "rating", source_system: "manual", source_key: "review-csv:abc", title: "Ardbeg 10 year old, 46%", byline: "", excerpt: "", body_html: "<p>Peat.</p>", publication_state: "review",
+      metadata: { rating: { score: null, price: null, abv: 46, category: "", producer: "", taster: "", issue: "Spring 2027" }, review: { required: true, reasons: ["review_spreadsheet_import"] } }, source_payload: { line: 2 } };
+    const first = (await db.query<{ result: CmsIngestResult }>("SELECT public.cms_ingest_document($1::jsonb, 'editor@example.test') AS result", [JSON.stringify({ ...row, source_hash: "1".repeat(64) })])).rows[0].result;
+    expect(first.action).toBe("created");
+    expect((await db.query<{ magazine_issue_id: string }>("SELECT magazine_issue_id FROM public.cms_documents WHERE id=$1", [first.document_id])).rows[0].magazine_issue_id).toBe(spring.id);
+    const again = (await db.query<{ result: CmsIngestResult }>("SELECT public.cms_ingest_document($1::jsonb, 'editor@example.test') AS result", [JSON.stringify({ ...row, body_html: "<p>Peat and lemon.</p>", source_hash: "2".repeat(64) })])).rows[0].result;
+    expect(again.document_id).toBe(first.document_id);
+    expect(await count("cms_documents")).toBe(1);
+  });
+
   it("links a print candidate to the magazine issue named like its print issue", async () => {
     const winter = await issue("", "Winter", 2026);
     await db.exec("RESET ROLE; INSERT INTO public.issues (id, brand, issue_id, issue_label, pdf_key) VALUES ('11111111-2222-4333-8444-555555555555','wa','2026-winter','Winter 2026','wa/winter-2026.pdf'); SET ROLE service_role;");

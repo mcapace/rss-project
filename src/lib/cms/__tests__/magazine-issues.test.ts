@@ -10,6 +10,7 @@ vi.mock("../documents-server", () => ({ getCmsDocument: mocks.getCmsDocument }))
 import { GET as listIssues, POST as createIssue } from "@/app/api/cms/magazine-issues/route";
 import { PATCH as editIssue } from "@/app/api/cms/magazine-issues/[id]/route";
 import { PUT as setDocumentIssue } from "@/app/api/cms/documents/[id]/magazine-issue/route";
+import { POST as importReviews } from "@/app/api/cms/reviews/import/route";
 import { magazineIssueFields } from "../magazine";
 
 const issueId = "e400788c-3282-4077-a993-4f31b8251111";
@@ -31,10 +32,11 @@ beforeEach(() => {
   rpc = vi.fn(async (name: string) => {
     if (name === "cms_magazine_issue_summaries") return { data: [summary], error: null };
     if (name === "cms_save_magazine_issue") return { data: { id: issueId }, error: null };
+    if (name === "cms_ingest_document") return { data: { action: "created", document_id: documentId }, error: null };
     if (name === "cms_set_document_magazine_issue") return { data: { id: documentId, body_html: "<p>Note.</p>", magazine_issue_id: issueId }, error: null };
     return { data: null, error: { code: "PGRST202" } };
   });
-  const lookup = { select: vi.fn(() => lookup), eq: vi.fn(() => lookup), in: vi.fn(() => lookup), maybeSingle: vi.fn(async () => ({ data: issueRow, error: null })) };
+  const lookup = { select: vi.fn(() => lookup), eq: vi.fn(() => lookup), in: vi.fn(() => lookup), maybeSingle: vi.fn(async () => ({ data: issueRow && { ...issueRow, name: "Spring 2027" }, error: null })) };
   mocks.cmsDb.mockReturnValue({ rpc, from: vi.fn(() => lookup) });
   mocks.requireCmsUser.mockResolvedValue(editor);
   mocks.getCmsDocument.mockResolvedValue({ id: documentId, brand: "wa" });
@@ -85,6 +87,37 @@ describe("magazine issue routes", () => {
     expect((await setDocumentIssue(request(`/api/cms/documents/${documentId}/magazine-issue`, "PUT", { expected_revision: 3, issue_id: null }), context())).status).toBe(409);
     mocks.getCmsDocument.mockRejectedValueOnce(new CmsError(404, "Document not found."));
     expect((await setDocumentIssue(request(`/api/cms/documents/${documentId}/magazine-issue`, "PUT", { expected_revision: 4, issue_id: null }), context())).status).toBe(404);
+  });
+});
+
+describe("review spreadsheet import", () => {
+  const sheet = 'title,score,abv,note\n"Ardbeg 10 year old, 46%",94,,"Peat,\nlemon"\nBad,910,40,\n';
+
+  it("previews without writing, and names the rows to fix", async () => {
+    const response = await importReviews(request("/api/cms/reviews/import", "POST", { brand: "wa", csv: sheet, magazine_issue_id: issueId }));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.rows).toEqual([expect.objectContaining({ title: "Ardbeg 10 year old, 46%", score: 94, abv: 46 })]);
+    expect(body.errors).toEqual(['Row 4 (Bad): check the score "910".']);
+    expect(body.issue).toMatchObject({ id: issueId, name: "Spring 2027" });
+    expect(rpc).not.toHaveBeenCalledWith("cms_ingest_document", expect.anything());
+  });
+
+  it("imports the rows into the issue as held drafts with a key that a second import reuses", async () => {
+    const response = await importReviews(request("/api/cms/reviews/import", "POST", { brand: "wa", csv: sheet, magazine_issue_id: issueId, confirm: true }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ created: 1, updated: 0 });
+    const document = rpc.mock.calls.find(call => call[0] === "cms_ingest_document")![1].p_document;
+    expect(document).toMatchObject({ kind: "rating", publication_state: "review", body_html: "<p>Peat,<br>lemon</p>", metadata: { rating: { score: 94, abv: 46, issue: "Spring 2027" }, review: { required: true, reasons: ["review_spreadsheet_import"] } } });
+    await importReviews(request("/api/cms/reviews/import", "POST", { brand: "wa", csv: sheet, magazine_issue_id: issueId, confirm: true }));
+    const keys = rpc.mock.calls.filter(call => call[0] === "cms_ingest_document").map(call => call[1].p_document.source_key);
+    expect(keys[0]).toBe(keys[1]);
+  });
+
+  it("refuses another publication's issue and another publication", async () => {
+    issueRow = null;
+    expect((await importReviews(request("/api/cms/reviews/import", "POST", { brand: "wa", csv: sheet, magazine_issue_id: issueId }))).status).toBe(422);
+    expect((await importReviews(request("/api/cms/reviews/import", "POST", { brand: "ws", csv: sheet }))).status).toBe(403);
   });
 });
 

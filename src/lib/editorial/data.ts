@@ -14,6 +14,7 @@ import type { MediaFile, MediaFilePage, MediaGallery, MediaLibraryOverview } fro
 import type { CatalogEntry, CatalogType, CollabState, NewsletterRequest, NewsletterSend, RatingFacets, RatingFilters, RatingHit, RatingSearchResponse, RealtimeGrant } from "./platform-types";
 import { matchScore, stripHtml } from "./helpers";
 import { MAGAZINE_SEASONS, type MagazineIssue, type MagazineIssueFields } from "@/lib/cms/magazine";
+import { parseReviewCsv, type ReviewCsvRow } from "@/lib/wa/punch";
 
 /* ------------------------------------------------------------------ */
 /* Shapes                                                             */
@@ -65,6 +66,15 @@ export type IssuePublishResult = {
   /** Items in the issue an editor unpublished: publishing the issue leaves them down. */
   unpublished: number;
   skipped: { id: string; title: string; reason: string }[];
+};
+
+/** A review spreadsheet read (preview) or imported (confirm). */
+export type ReviewImportResult = {
+  rows?: ReviewCsvRow[];
+  errors: string[];
+  issue: { id: string; name: string } | null;
+  created?: number; updated?: number; unchanged?: number;
+  failures?: { line: number; title: string; reason: string }[];
 };
 
 export type LibraryImportResult = { scanned: number; registered: number; already: number; skipped: number; failures: string[] };
@@ -124,6 +134,8 @@ export interface EditorialData {
   saveMagazineIssue(id: string | null, brand: CmsBrand, fields: MagazineIssueFields): Promise<MagazineIssue>;
   /** Put a story or review in an issue, or take it out (issueId null). */
   setDocumentMagazineIssue(id: string, expectedRevision: number, issueId: string | null): Promise<CmsDocument>;
+  /** Read a Buying Guide spreadsheet; with confirm, create its rows as rating drafts held for review in the issue. */
+  importReviewSpreadsheet(input: { brand: CmsBrand; csv: string; issueId: string | null; confirm: boolean }): Promise<ReviewImportResult>;
   inventory(brand: CmsBrand, signal?: AbortSignal): Promise<CmsMigrationInventory>;
   /** The Morweb gallery library: galleries with counts, and pages of files with the stories that use them. */
   mediaLibrary(brand: CmsBrand, signal?: AbortSignal): Promise<MediaLibraryOverview>;
@@ -259,6 +271,11 @@ export function createLiveData(): EditorialData {
         : await request<{ issue: MagazineIssue }>("/api/cms/magazine-issues", jsonInit("POST", { brand, ...fields }));
       emitter.emit();
       return result.issue;
+    },
+    async importReviewSpreadsheet({ brand, csv, issueId, confirm }) {
+      const result = await request<ReviewImportResult>("/api/cms/reviews/import", jsonInit("POST", { brand, csv, magazine_issue_id: issueId, confirm }));
+      if (confirm) emitter.emit();
+      return result;
     },
     async setDocumentMagazineIssue(id, expectedRevision, issueId) {
       const result = await request<{ document: CmsDocument }>(`/api/cms/documents/${encodeURIComponent(id)}/magazine-issue`, jsonInit("PUT", { expected_revision: expectedRevision, issue_id: issueId }));
@@ -626,6 +643,34 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       persist();
       emitter.emit();
       return (await this.listMagazineIssues(brand)).find(issue => issue.id === next.id)!;
+    },
+    async importReviewSpreadsheet({ brand, csv, issueId, confirm }) {
+      await latency();
+      const parsed = parseReviewCsv(csv);
+      const found = issueId ? demoMagazineList().find(item => item.id === issueId && item.brand === brand) : null;
+      if (issueId && !found) throw new DataError(422, "Choose an issue of this publication.", "validation_failed");
+      const issue = found ? { id: found.id, name: found.name } : null;
+      if (!confirm) return { rows: parsed.rows, errors: parsed.errors, issue };
+      if (!parsed.rows.length) throw new DataError(422, parsed.errors[0] || "There are no reviews to import.", "validation_failed");
+      let created = 0, updated = 0;
+      for (const row of parsed.rows) {
+        const sourceKey = `review-csv:${brand}:${issue?.id ?? ""}:${row.title.toLowerCase()}`;
+        const stamp = now().toISOString();
+        const rating: CmsJsonObject = { score: row.score, price: row.price, abv: row.abv, category: row.style, producer: row.producer, taster: row.taster, ...(issue ? { issue: issue.name } : {}) };
+        const existing = store.documents.find(doc => doc.source_key === sourceKey);
+        if (existing) { updated++; continue; }
+        const document: CmsDocument = {
+          id: uuid(), brand, kind: "rating", source_system: "manual", source_key: sourceKey, source_hash: "0".repeat(64), identity_anchor: {},
+          title: row.title, byline: row.taster, body_html: row.note ? `<p>${row.note.replace(/[&<>]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[char] || char))}</p>` : "<p></p>", body_json: null, excerpt: "",
+          slug: null, public_url: null, publication_state: "review", published_at: null, issue_uuid: null, magazine_issue_id: issue?.id ?? null,
+          metadata: { rating, review: { required: true, reasons: ["review_spreadsheet_import"] } }, revision: 1, created_at: stamp, updated_at: stamp,
+        };
+        store = { ...store, documents: [document, ...store.documents], histories: { ...store.histories, [document.id]: [demoRevision(document, "Demo import")] } };
+        created++;
+      }
+      persist();
+      emitter.emit();
+      return { created, updated, unchanged: 0, failures: [], errors: parsed.errors, issue };
     },
     async setDocumentMagazineIssue(id, expectedRevision, issueId) {
       await latency();

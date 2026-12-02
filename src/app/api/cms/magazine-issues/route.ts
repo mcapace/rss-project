@@ -1,40 +1,31 @@
 import { requireCmsUser } from "@/lib/cms/auth-server";
-import { assertBrand, assertSameOrigin, CmsError, readJson } from "@/lib/cms/access";
-import { cmsDb, databaseError } from "@/lib/cms/db";
+import { assertBrand, assertSameOrigin, readJson } from "@/lib/cms/access";
 import { cmsFailure, cmsJson } from "@/lib/cms/http";
-import { listMagazineIssues } from "@/lib/cms/magazine-server";
+import { magazineIssueFields } from "@/lib/cms/magazine";
+import { listMagazineIssues, saveMagazineIssue } from "@/lib/cms/magazine-server";
 import { brandValue } from "@/lib/cms/validation";
 
 export const runtime = "nodejs";
 
+/** Every magazine issue of the editor's publications (or one: ?brand=wa), newest first, with counts. */
 export async function GET(request: Request) {
   try {
     const user = await requireCmsUser();
-    const brand = brandValue(new URL(request.url).searchParams.get("brand"));
-    assertBrand(user, brand);
-    return cmsJson({ issues: await listMagazineIssues(brand) });
+    const param = new URL(request.url).searchParams.get("brand");
+    const brands = param ? [brandValue(param)] : user.brands;
+    for (const brand of brands) assertBrand(user, brand);
+    return cmsJson({ issues: await listMagazineIssues(brands) });
   } catch (error) { return cmsFailure(error); }
 }
 
+/** Create an issue. Body: { brand, name?, season?, year?, on_sale?, cover_url?, blurb?, collage_url?, digital_url? }. */
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const user = await requireCmsUser();
-    const body = await readJson(request);
+    const body = await readJson(request, 32_000);
     const brand = brandValue(body.brand);
     assertBrand(user, brand);
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    if (!name) throw new CmsError(422, "An issue needs a name.");
-    const year = body.year === null || body.year === "" || body.year === undefined ? null : Number(body.year);
-    if (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) throw new CmsError(422, "Year must be between 1900 and 2100.");
-    const { data, error } = await cmsDb().rpc("cms_save_magazine_issue", {
-      p_brand: brand, p_id: typeof body.id === "string" ? body.id : null, p_name: name,
-      p_season: typeof body.season === "string" ? body.season : "", p_year: year, p_on_sale: typeof body.on_sale === "string" && body.on_sale ? body.on_sale : null,
-      p_cover: typeof body.cover_url === "string" ? body.cover_url : "", p_blurb: typeof body.blurb === "string" ? body.blurb : "",
-      p_collage: typeof body.collage_url === "string" ? body.collage_url : "", p_digital: typeof body.digital_url === "string" ? body.digital_url : "",
-      p_actor: user.id,
-    });
-    if (error) databaseError(error);
-    return cmsJson({ issue: data });
+    return cmsJson({ issue: await saveMagazineIssue(brand, null, magazineIssueFields(body), user.id) }, 201);
   } catch (error) { return cmsFailure(error); }
 }

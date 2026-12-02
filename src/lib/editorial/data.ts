@@ -13,13 +13,14 @@ import type { MediaVision, SearchDocumentHit, SearchKeywordHit, SearchMediaHit, 
 import type { MediaFile, MediaFilePage, MediaGallery, MediaLibraryOverview } from "./media-library-types";
 import type { CatalogEntry, CatalogType, CollabState, NewsletterRequest, NewsletterSend, RatingFacets, RatingFilters, RatingHit, RatingSearchResponse, RealtimeGrant } from "./platform-types";
 import { matchScore, stripHtml } from "./helpers";
+import { MAGAZINE_SEASONS, type MagazineIssue, type MagazineIssueFields } from "@/lib/cms/magazine";
 
 /* ------------------------------------------------------------------ */
 /* Shapes                                                             */
 /* ------------------------------------------------------------------ */
 
 export type DocumentRow = Pick<CmsDocument,
-  "id" | "brand" | "kind" | "source_system" | "title" | "byline" | "excerpt" | "publication_state" | "published_at" | "issue_uuid" | "revision" | "created_at" | "updated_at"
+  "id" | "brand" | "kind" | "source_system" | "title" | "byline" | "excerpt" | "publication_state" | "published_at" | "issue_uuid" | "magazine_issue_id" | "revision" | "created_at" | "updated_at"
 >;
 
 export type DocumentQuery = {
@@ -27,6 +28,8 @@ export type DocumentQuery = {
   kind?: CmsDocumentKind | "" | null;
   state?: CmsPublicationState | "" | null;
   issue?: string | null;
+  /** A magazine issue (cms_magazine_issues). */
+  magazineIssue?: string | null;
   q?: string | null;
   page?: number;
 };
@@ -115,6 +118,12 @@ export interface EditorialData {
   /** Record pictures already on recent stories in the media library. */
   importLibraryImages(brand: CmsBrand): Promise<LibraryImportResult>;
   listIssues(brand: CmsBrand | "all" | null, signal?: AbortSignal): Promise<PrintIssue[]>;
+  /** Magazine issues, newest first, with counts. */
+  listMagazineIssues(brand: CmsBrand, signal?: AbortSignal): Promise<MagazineIssue[]>;
+  /** Create (id null) or edit an issue. Every field is sent, as the form shows it. */
+  saveMagazineIssue(id: string | null, brand: CmsBrand, fields: MagazineIssueFields): Promise<MagazineIssue>;
+  /** Put a story or review in an issue, or take it out (issueId null). */
+  setDocumentMagazineIssue(id: string, expectedRevision: number, issueId: string | null): Promise<CmsDocument>;
   inventory(brand: CmsBrand, signal?: AbortSignal): Promise<CmsMigrationInventory>;
   /** The Morweb gallery library: galleries with counts, and pages of files with the stories that use them. */
   mediaLibrary(brand: CmsBrand, signal?: AbortSignal): Promise<MediaLibraryOverview>;
@@ -183,6 +192,7 @@ export function createLiveData(): EditorialData {
       if (query.kind) params.set("kind", query.kind);
       if (query.state) params.set("state", query.state);
       if (query.issue) params.set("issue", query.issue);
+      if (query.magazineIssue) params.set("magazine_issue", query.magazineIssue);
       if (query.q?.trim()) params.set("q", query.q.trim().slice(0, 200));
       if (query.page && query.page > 1) params.set("page", String(query.page));
       return request<DocumentPage>(`/api/cms/documents${params.size ? `?${params}` : ""}`, { signal });
@@ -238,6 +248,22 @@ export function createLiveData(): EditorialData {
       const result = await request<LibraryImportResult>("/api/cms/media/library/import", jsonInit("POST", { brand }));
       emitter.emit();
       return result;
+    },
+    async listMagazineIssues(brand, signal) {
+      const result = await request<{ issues: MagazineIssue[] }>(`/api/cms/magazine-issues?brand=${brand}`, { signal });
+      return result.issues;
+    },
+    async saveMagazineIssue(id, brand, fields) {
+      const result = id
+        ? await request<{ issue: MagazineIssue }>(`/api/cms/magazine-issues/${encodeURIComponent(id)}`, jsonInit("PATCH", fields))
+        : await request<{ issue: MagazineIssue }>("/api/cms/magazine-issues", jsonInit("POST", { brand, ...fields }));
+      emitter.emit();
+      return result.issue;
+    },
+    async setDocumentMagazineIssue(id, expectedRevision, issueId) {
+      const result = await request<{ document: CmsDocument }>(`/api/cms/documents/${encodeURIComponent(id)}/magazine-issue`, jsonInit("PUT", { expected_revision: expectedRevision, issue_id: issueId }));
+      emitter.emit();
+      return result.document;
     },
     async listIssues(brand, signal) {
       const result = await request<{ issues: PrintIssue[] }>(`/api/issues${brand ? `?brand=${brand}` : ""}`, { signal });
@@ -330,7 +356,19 @@ export function createLiveData(): EditorialData {
 export const DEMO_STORAGE_KEY = "editorial-demo-store-v1";
 export const DEMO_USER: CmsUser = { id: "demo", email: "demo.editor@mshanken.com", role: "admin", brands: [...CMS_BRANDS] };
 
-type DemoStore = { documents: CmsDocument[]; histories: Record<string, CmsDocumentRevision[]>; newsletters?: NewsletterSend[] };
+type DemoMagazineIssue = Omit<MagazineIssue, "ratings" | "stories" | "live_ratings" | "live_stories" | "scheduled">;
+type DemoStore = { documents: CmsDocument[]; histories: Record<string, CmsDocumentRevision[]>; newsletters?: NewsletterSend[]; magazineIssues?: DemoMagazineIssue[] };
+
+const seasonSort = (season: string | null, year: number | null) => (year ?? 0) * 10 + (season ? MAGAZINE_SEASONS.indexOf(season as typeof MAGAZINE_SEASONS[number]) + 1 : 0);
+
+/** The demo's Whisky Advocate issues: the last three and the next one. */
+function demoMagazineIssues(now: Date): DemoMagazineIssue[] {
+  const year = now.getUTCFullYear();
+  return ([["Winter", year, "The Winter issue: the year's Top 20 and holiday gifts."], ["Fall", year, "The Fall issue's Buying Guide and features."], ["Summer", year, ""], ["Spring", year, ""]] as const).map(([season, y, blurb], index) => ({
+    id: `20000000-0000-4000-8000-0000000000f${index + 1}`, brand: "wa", name: `${season} ${y}`, slug: `${season.toLowerCase()}-${y}`, season, year: y,
+    sort_key: seasonSort(season, y), on_sale: null, cover_url: "", blurb, collage_url: "", digital_url: "", updated_at: null, updated_by: null,
+  }));
+}
 
 function isDocument(value: unknown): value is CmsDocument {
   const doc = value as CmsDocument;
@@ -373,6 +411,7 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
     return doc;
   };
   const latency = () => new Promise(resolve => setTimeout(resolve, 120 + Math.random() * 180));
+  const demoMagazineList = () => store.magazineIssues ?? demoMagazineIssues(now());
 
   return {
     demo: true,
@@ -384,12 +423,13 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
           && (!query.kind || doc.kind === query.kind)
           && (!query.state || doc.publication_state === query.state)
           && (!query.issue || doc.issue_uuid === query.issue)
+          && (!query.magazineIssue || doc.magazine_issue_id === query.magazineIssue)
           && (!q || doc.title.toLowerCase().includes(q) || doc.byline.toLowerCase().includes(q)))
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id));
       const page = Math.max(1, query.page || 1);
       const slice = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-      const documents: DocumentRow[] = slice.map(({ id, brand, kind, source_system, title, byline, excerpt, publication_state, published_at, issue_uuid, revision, created_at, updated_at }) =>
-        ({ id, brand, kind, source_system, title, byline, excerpt, publication_state, published_at, issue_uuid, revision, created_at, updated_at }));
+      const documents: DocumentRow[] = slice.map(({ id, brand, kind, source_system, title, byline, excerpt, publication_state, published_at, issue_uuid, magazine_issue_id, revision, created_at, updated_at }) =>
+        ({ id, brand, kind, source_system, title, byline, excerpt, publication_state, published_at, issue_uuid, magazine_issue_id: magazine_issue_id ?? null, revision, created_at, updated_at }));
       return { documents, total: rows.length, page, pageSize: PAGE_SIZE };
     },
     async overview(brand) {
@@ -553,6 +593,58 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
           is_lead: entry.is_lead === true,
         };
       });
+    },
+    async listMagazineIssues(brand) {
+      await latency();
+      const at = now().toISOString();
+      const live = (doc: CmsDocument) => doc.publication_state === "published" && (!doc.published_at || doc.published_at <= at);
+      const isReview = (doc: CmsDocument) => doc.kind === "rating" || doc.kind === "product_review";
+      return demoMagazineList().filter(issue => issue.brand === brand).map(issue => {
+        const docs = store.documents.filter(doc => doc.magazine_issue_id === issue.id);
+        return {
+          ...issue, ratings: docs.filter(isReview).length, stories: docs.filter(doc => !isReview(doc)).length,
+          live_ratings: docs.filter(doc => isReview(doc) && live(doc)).length, live_stories: docs.filter(doc => !isReview(doc) && live(doc)).length,
+          scheduled: docs.filter(doc => doc.publication_state === "published" && !!doc.published_at && doc.published_at > at).length,
+        };
+      }).sort((a, b) => b.sort_key - a.sort_key || b.name.localeCompare(a.name));
+    },
+    async saveMagazineIssue(id, brand, fields) {
+      await latency();
+      const issues = demoMagazineList();
+      const name = (fields.name.trim().replace(/\s+/g, " ") || (fields.season && fields.year ? `${fields.season} ${fields.year}` : ""));
+      if (!name) throw new DataError(422, "An issue needs a name, or a season and year.", "validation_failed");
+      if (issues.some(issue => issue.brand === brand && issue.id !== id && issue.name.toLowerCase() === name.toLowerCase())) throw new DataError(422, `There is already an issue called ${name}.`, "validation_failed");
+      if (fields.digital_url && !/^https:\/\/\S+$/.test(fields.digital_url)) throw new DataError(422, "The digital edition must be an https link.", "validation_failed");
+      for (const [value, label] of [[fields.cover_url, "cover image"], [fields.collage_url, "collage image"]] as const) if (value && !/^(https:\/\/|\/)\S+$/.test(value)) throw new DataError(422, `The ${label} must be an https link.`, "validation_failed");
+      const existing = id ? issues.find(issue => issue.id === id && issue.brand === brand) : null;
+      if (id && !existing) throw new DataError(404, "Issue not found.", "not_found");
+      const next: DemoMagazineIssue = { ...(existing ?? { id: uuid(), brand }), ...fields, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), sort_key: seasonSort(fields.season, fields.year), updated_at: now().toISOString(), updated_by: "Demo editor" };
+      store = { ...store, magazineIssues: existing ? issues.map(issue => issue.id === id ? next : issue) : [...issues, next] };
+      if (existing && existing.name !== name) {
+        store = { ...store, documents: store.documents.map(doc => doc.magazine_issue_id === id && doc.metadata.rating && typeof doc.metadata.rating === "object" && !Array.isArray(doc.metadata.rating) ? { ...doc, metadata: { ...doc.metadata, rating: { ...doc.metadata.rating, issue: name } } } : doc) };
+      }
+      persist();
+      emitter.emit();
+      return (await this.listMagazineIssues(brand)).find(issue => issue.id === next.id)!;
+    },
+    async setDocumentMagazineIssue(id, expectedRevision, issueId) {
+      await latency();
+      const current = find(id);
+      if (current.revision !== expectedRevision) throw new DataError(409, "Another editor saved a newer version. Reload before changing the issue.", "revision_conflict");
+      const issue = issueId ? demoMagazineList().find(item => item.id === issueId) : null;
+      if (issueId && (!issue || issue.brand !== current.brand)) throw new DataError(422, "Choose an issue of the same publication.", "validation_failed");
+      if ((current.magazine_issue_id ?? null) === issueId) return structuredClone(current);
+      let metadata = current.metadata;
+      if (current.kind === "rating" || current.kind === "product_review") {
+        const rating = { ...(metadata.rating && typeof metadata.rating === "object" && !Array.isArray(metadata.rating) ? metadata.rating : {}) } as CmsJsonObject;
+        if (issue) rating.issue = issue.name; else delete rating.issue;
+        metadata = { ...metadata, rating };
+      }
+      const next: CmsDocument = { ...current, magazine_issue_id: issueId, metadata, revision: current.revision + 1, updated_at: now().toISOString() };
+      store = { ...store, documents: store.documents.map(doc => doc.id === id ? next : doc), histories: { ...store.histories, [id]: [demoRevision(next, "Demo editor"), ...(store.histories[id] ?? [])] } };
+      persist();
+      emitter.emit();
+      return structuredClone(next);
     },
     async listIssues(brand) {
       await latency();

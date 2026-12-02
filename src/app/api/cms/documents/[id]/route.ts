@@ -10,7 +10,6 @@ import { createRedirect } from "@/lib/cms/redirects-server";
 import type { CmsDocument } from "@/lib/cms/types";
 import { documentPatch } from "@/lib/cms/validation";
 import { sanitizeCmsHtml } from "@/lib/cms/html";
-import { linkMagazineIssue } from "@/lib/cms/magazine-server";
 import { embeddingsConfigured, refreshDocumentEmbeddings } from "@/lib/editorial/server/embeddings";
 
 type Context = { params: Promise<{ id: string }> };
@@ -43,7 +42,6 @@ export async function PATCH(request: Request, context: Context) {
     if ((saved.kind === "rating" || saved.kind === "product_review") && (patch.metadata?.rating !== undefined || patch.title !== undefined || patch.excerpt !== undefined)) {
       await syncRating(saved.id, saved.metadata.rating, user.id, true);
     }
-    await linkMagazineIssue(saved).catch(() => undefined);
     // A slug change leaves a redirect behind so the old address keeps working.
     const previousPath = canonicalPath(current), nextPath = canonicalPath(saved);
     if (patch.slug !== undefined && previousPath && nextPath && previousPath !== nextPath) {

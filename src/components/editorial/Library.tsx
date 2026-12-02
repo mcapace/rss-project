@@ -14,7 +14,7 @@ import { useAsync, useDebounced, useDismiss, useStoredState } from "./hooks";
 import { Button, Card, Empty, IconButton, PageHeader, Pill, Segmented, SkeletonRows } from "./ui";
 import { useShell } from "./Shell";
 
-export type LibraryInitial = Partial<LibraryFilters> & { page?: number; issue?: string | null };
+export type LibraryInitial = Partial<LibraryFilters> & { page?: number; issue?: string | null; magazineIssue?: string | null };
 
 const STATES: { id: "" | CmsPublicationState; label: string }[] = [
   { id: "", label: "All" }, { id: "draft", label: "Drafts" }, { id: "review", label: "Needs review" }, { id: "published", label: "Published" }, { id: "unpublished", label: "Unpublished" },
@@ -46,6 +46,7 @@ export function Library({ initial }: { initial: LibraryInitial }) {
   const [dir, setDir] = useState<"asc" | "desc">(initial.dir || "desc");
   const [page, setPage] = useState(initial.page || 1);
   const issue = initial.issue || null;
+  const magazineIssue = initial.magazineIssue || null;
   const [issueWhen, setIssueWhen] = useState("");
   const [issueResult, setIssueResult] = useState<IssuePublishResult | null>(null);
   const [density, setDensity] = useStoredState<"comfortable" | "compact">("editorial-library-density", "comfortable", (value): value is "comfortable" | "compact" => value === "comfortable" || value === "compact");
@@ -69,11 +70,13 @@ export function Library({ initial }: { initial: LibraryInitial }) {
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [kind, state, debouncedQ, sort, dir, page]);
   // A filter change starts from the first page with nothing selected.
-  const filterKey = JSON.stringify([kind, state, debouncedQ, brand, issue]);
+  const filterKey = JSON.stringify([kind, state, debouncedQ, brand, issue, magazineIssue]);
   const [seenFilterKey, setSeenFilterKey] = useState(filterKey);
   if (seenFilterKey !== filterKey) { setSeenFilterKey(filterKey); setPage(1); setSelected(new Set()); setFocused(0); }
 
-  const query = useMemo(() => ({ brand, kind, state, q: debouncedQ, page, issue }), [brand, kind, state, debouncedQ, page, issue]);
+  const query = useMemo(() => ({ brand, kind, state, q: debouncedQ, page, issue, magazineIssue }), [brand, kind, state, debouncedQ, page, issue, magazineIssue]);
+  const magazineIssues = useAsync(`magazine-issues:${brand}:${mutationVersion}`, signal => data.listMagazineIssues(brand, signal), { enabled: !!magazineIssue });
+  const magazineName = magazineIssues.data?.find(item => item.id === magazineIssue)?.name;
   const result = useAsync(`library:${JSON.stringify(query)}:${mutationVersion}`, signal => data.listDocuments(query, signal));
   const overview = useAsync(`library-overview:${brand}:${mutationVersion}`, signal => data.overview(brand, signal));
   const rows = useMemo(() => result.data ? sortBy(result.data.documents, sort, dir) : [], [result.data, sort, dir]);
@@ -180,6 +183,11 @@ export function Library({ initial }: { initial: LibraryInitial }) {
         </select>
         <IconButton label={density === "compact" ? "Comfortable rows" : "Compact rows"} icon={Rows3} aria-pressed={density === "compact"} onClick={() => setDensity(density === "compact" ? "comfortable" : "compact")} />
       </div>
+      {magazineIssue && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingBottom: 12, fontSize: 13, color: "var(--muted)" }}>
+        <span>{magazineName ? <>Showing the <strong style={{ color: "var(--foreground)" }}>{magazineName}</strong> issue.</> : "Showing one issue."}</span>
+        <Link className="ed-link" href={href("/cms/library")}>Show everything</Link>
+        <Link className="ed-link" href={href("/cms/issues")}>All issues</Link>
+      </div>}
       {issue && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingBottom: 12, fontSize: 13, color: "var(--muted)" }}>
         <span>Showing one print issue.</span>
         <Link className="ed-link" href={href("/cms/library")}>Show everything</Link>

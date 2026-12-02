@@ -15,6 +15,7 @@ import type { ApplyAction } from "./Assistant";
 import { BRAND_NAMES, diffSummary, formatDateTime, isoToLocalInput, localInputToIso, readingMinutes, relativeTime, scheduleOf, sectionOf, slugify, STATE_LABELS, stringList, stripHtml, textDiff, withSchedule, wordCount } from "@/lib/editorial/helpers";
 import { rememberDocument } from "@/lib/editorial/scheduling";
 import { useEditorial } from "./EditorialProvider";
+import { MagazineIssuePicker } from "./MagazineIssuePicker";
 import { useAsync } from "./hooks";
 import { usePageTitle, useShell } from "./Shell";
 import { BodyEditor, type InsertableImage } from "./BodyEditor";
@@ -278,6 +279,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
   const gate = reviewRequired(document.metadata);
   const reasons = reviewReasons(document.metadata);
   const seo = (draft.metadata.seo && typeof draft.metadata.seo === "object" && !Array.isArray(draft.metadata.seo) ? draft.metadata.seo : {}) as CmsJsonObject;
+  const issuePicker = <MagazineIssuePicker document={document} dirty={dirty} onChanged={saved => { rememberDocument(saved); setDocument(saved); setDraft(toDraft(saved)); setHistoryToken(value => value + 1); }} />;
   const rating = (draft.metadata.rating && typeof draft.metadata.rating === "object" && !Array.isArray(draft.metadata.rating) ? draft.metadata.rating : {}) as CmsJsonObject;
   const states: CmsPublicationState[] = document.publication_state === "published" ? ["published", "unpublished"] : ["draft", "review", "unpublished"];
   const tabs: { id: Tab; label: string }[] = [{ id: "write", label: "Write" }, { id: "preview", label: "Preview" }, { id: "media", label: mediaMeta.length ? `Media (${mediaMeta.length})` : "Media" }, { id: "history", label: "History" }, { id: "sources", label: "Sources" }];
@@ -501,6 +503,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
       <Card pad={false} className="ed-rail-card still">
         <h3>Story <Info size={14} aria-hidden /></h3>
         <Field label="Section" htmlFor="ed-section"><input id="ed-section" className="ed-input" value={sectionOf(draft.metadata)} onChange={event => updateMeta({ section: event.target.value, categories: event.target.value ? [event.target.value] : [] })} placeholder="News, Features, Ratings…" /></Field>
+        {document.kind === "article" || document.kind === "legacy_record" ? issuePicker : null}
         <Field label="Summary" htmlFor="ed-excerpt" hint="Shown in lists and feeds. Use *italics* for a magazine name."><textarea id="ed-excerpt" className="ed-textarea" rows={3} maxLength={5000} value={draft.excerpt} onChange={event => update({ excerpt: event.target.value })} /></Field>
         <Field label="Slug" htmlFor="ed-slug" hint="Lowercase and hyphenated. Existing URLs stay put until a route decision.">
           <div style={{ display: "flex", gap: 6 }}>
@@ -544,7 +547,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
         <datalist id="ed-styles">
           {["Single Malt Scotch", "Blended Scotch Whisky", "Bourbon/Tennessee Whiskey", "Rye Whiskey", "Single Malt American Whiskey", "Irish", "Japanese Whisky", "Canadian", "Tequila Blanco", "Tequila Reposado", "Tequila Añejo", "Tequila Extra Añejo", "Mezcal"].map(style => <option key={style} value={style} />)}
         </datalist>
-        <Field label="Issue" htmlFor="ed-issue" hint="The print issue, such as Spring 2027. It stays out of the public Issue filter until a review from it is live."><input id="ed-issue" className="ed-input" value={typeof rating.issue === "string" ? rating.issue : ""} onChange={event => updateMeta({ rating: { ...rating, issue: event.target.value } })} placeholder="Spring 2027" /></Field>
+        {issuePicker}
         <Field label="Drink window" htmlFor="ed-rating-window"><input id="ed-rating-window" className="ed-input" value={typeof rating.drink_window === "string" ? rating.drink_window : ""} onChange={event => updateMeta({ rating: { ...rating, drink_window: event.target.value } })} placeholder="Now through 2035" /></Field>
       </Card> : null}
 

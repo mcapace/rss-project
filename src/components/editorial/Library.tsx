@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Bookmark, ChevronLeft, ChevronRight, Download, LibraryBig, Plus, Rows3, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, CalendarClock, ChevronLeft, ChevronRight, Download, LibraryBig, Plus, Rows3, Search, Send, Trash2, X } from "lucide-react";
 import type { CmsDocumentKind, CmsPublicationState } from "@/lib/cms/types";
 import { CMS_DOCUMENT_KINDS } from "@/lib/cms/types";
 import { CONTENT_TYPE_LABELS, SOURCE_SYSTEM_LABELS } from "@/lib/cms/organization";
-import { addSavedView, formatDate, parseSavedViews, relativeTime, SAVED_VIEWS_KEY, sortBy, STATE_LABELS, type LibraryFilters, type SavedView } from "@/lib/editorial/helpers";
-import type { DocumentRow } from "@/lib/editorial/data";
+import { addSavedView, formatDate, localInputToIso, parseSavedViews, relativeTime, SAVED_VIEWS_KEY, sortBy, STATE_LABELS, type LibraryFilters, type SavedView } from "@/lib/editorial/helpers";
+import type { DocumentRow, IssuePublishResult } from "@/lib/editorial/data";
 import { useEditorial } from "./EditorialProvider";
 import { useAsync, useDebounced, useDismiss, useStoredState } from "./hooks";
 import { Button, Card, Empty, IconButton, PageHeader, Pill, Segmented, SkeletonRows } from "./ui";
@@ -46,6 +46,8 @@ export function Library({ initial }: { initial: LibraryInitial }) {
   const [dir, setDir] = useState<"asc" | "desc">(initial.dir || "desc");
   const [page, setPage] = useState(initial.page || 1);
   const issue = initial.issue || null;
+  const [issueWhen, setIssueWhen] = useState("");
+  const [issueResult, setIssueResult] = useState<IssuePublishResult | null>(null);
   const [density, setDensity] = useStoredState<"comfortable" | "compact">("editorial-library-density", "comfortable", (value): value is "comfortable" | "compact" => value === "comfortable" || value === "compact");
   const [views, setViews] = useState<SavedView[]>(() => { try { return typeof window === "undefined" ? [] : parseSavedViews(window.localStorage.getItem(SAVED_VIEWS_KEY)); } catch { return []; } });
   const [viewsOpen, setViewsOpen] = useState(false);
@@ -110,6 +112,26 @@ export function Library({ initial }: { initial: LibraryInitial }) {
     toast(failed ? `${done} updated, ${failed} could not be changed.` : `${done} moved to ${STATE_LABELS[next].toLowerCase()}.`, failed ? "error" : "success");
   }
 
+  async function publishIssue(when: string | null) {
+    if (!issue) return;
+    const at = when ? localInputToIso(when) : null;
+    if (when && !at) { toast("The publish time is not a valid date.", "error"); return; }
+    const lead = at ? "Schedule every ready item in this issue?" : "Publish every ready item in this issue now?";
+    if (!window.confirm(`${lead} Items that still need a review stay held.`)) return;
+    setBusy(true);
+    try {
+      const result = await data.publishIssue(issue, at);
+      setIssueResult(result);
+      refresh();
+      const held = result.skipped.length ? ` ${result.skipped.length} still held.` : "";
+      toast(result.published ? `${result.published} ${at ? "scheduled" : "published"}.${held}` : `Nothing new went out.${held}`, result.skipped.length && !result.published ? "error" : "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "The issue could not be published.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function exportCsv() {
     const chosen = rows.filter(row => selected.size ? selected.has(row.id) : true);
     const header = ["Title", "Type", "Status", "Byline", "Source", "Updated", "Published", "Link"];
@@ -157,7 +179,15 @@ export function Library({ initial }: { initial: LibraryInitial }) {
         </select>
         <IconButton label={density === "compact" ? "Comfortable rows" : "Compact rows"} icon={Rows3} aria-pressed={density === "compact"} onClick={() => setDensity(density === "compact" ? "comfortable" : "compact")} />
       </div>
-      {issue && <div style={{ display: "flex", alignItems: "center", gap: 8, paddingBottom: 12, fontSize: 13, color: "var(--muted)" }}>Showing candidates from one print issue.<Link className="ed-link" href={href("/cms/library")}>Show everything</Link></div>}
+      {issue && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingBottom: 12, fontSize: 13, color: "var(--muted)" }}>
+        <span>Showing one print issue.</span>
+        <Link className="ed-link" href={href("/cms/library")}>Show everything</Link>
+        <span className="spacer" />
+        <Button size="sm" icon={Send} disabled={busy} onClick={() => void publishIssue(null)}>Publish issue</Button>
+        <input type="datetime-local" className="ed-input" aria-label="Schedule the issue for" value={issueWhen} onChange={event => setIssueWhen(event.target.value)} style={{ width: "auto" }} />
+        <Button size="sm" icon={CalendarClock} disabled={busy || !issueWhen} onClick={() => void publishIssue(issueWhen)}>Schedule issue</Button>
+        {issueResult && <span>{issueResult.published ? `${issueResult.published} published` : "Nothing new published"}{issueResult.already ? ` · ${issueResult.already} already live` : ""}{issueResult.skipped.length ? ` · ${issueResult.skipped.length} still held` : ""}</span>}
+      </div>}
     </PageHeader>
 
     <Card pad={false} className="still">

@@ -11,6 +11,7 @@ import { GET as listIssues, POST as createIssue } from "@/app/api/cms/magazine-i
 import { PATCH as editIssue } from "@/app/api/cms/magazine-issues/[id]/route";
 import { PUT as setDocumentIssue } from "@/app/api/cms/documents/[id]/magazine-issue/route";
 import { POST as importReviews } from "@/app/api/cms/reviews/import/route";
+import { GET as exportRatings } from "@/app/api/cms/ratings/export/route";
 import { magazineIssueFields } from "../magazine";
 
 const issueId = "e400788c-3282-4077-a993-4f31b8251111";
@@ -127,5 +128,30 @@ describe("magazineIssueFields", () => {
     expect(() => magazineIssueFields({ year: "27" })).toThrow("four digits");
     expect(() => magazineIssueFields({ on_sale: "March 3" })).toThrow("Use a date");
     expect(() => magazineIssueFields({ blurb: 5 })).toThrow("must be text");
+  });
+});
+
+describe("ratings export", () => {
+  it("pages through every rating, filters by issue in the query and quotes formula-like text", async () => {
+    const all = Array.from({ length: 2500 }, (_, index) => ({ id: `r${index}`, title: index === 0 ? "=HYPERLINK(\"x\")" : `Bottle ${index}`, slug: `bottle-${index}`, public_url: null, published_at: null, publication_state: "published", metadata: { rating: { score: 90, issue: "Spring 2027", category: "Bourbon" } } }));
+    const ranges: [number, number][] = [];
+    const filters: unknown[][] = [];
+    const listing = {
+      select: vi.fn(() => listing), in: vi.fn(() => listing), order: vi.fn(() => listing),
+      eq: vi.fn((...args: unknown[]) => { filters.push(args); return listing; }),
+      maybeSingle: vi.fn(async () => ({ data: { name: "Spring 2027" }, error: null })),
+      range: vi.fn(async (from: number, to: number) => { ranges.push([from, to]); return { data: all.slice(from, to + 1), error: null }; }),
+    };
+    mocks.cmsDb.mockReturnValue({ rpc, from: vi.fn(() => listing) });
+    const response = await exportRatings(request(`/api/cms/ratings/export?brand=wa&magazine_issue=${issueId}`));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Disposition")).toContain("ratings-spring-2027.csv");
+    const lines = (await response.text()).trim().split("\r\n");
+    expect(lines).toHaveLength(2501);
+    expect(lines[1].startsWith(`"'=HYPERLINK(""x"")"`)).toBe(true);
+    expect(ranges).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
+    expect(filters).toContainEqual(["magazine_issue_id", issueId]);
+    expect((await exportRatings(request("/api/cms/ratings/export?brand=ws"))).status).toBe(403);
+    expect((await exportRatings(request("/api/cms/ratings/export?brand=wa&magazine_issue=nope"))).status).toBe(422);
   });
 });

@@ -37,7 +37,7 @@ function csvCell(value: unknown): string {
 
 export function Library({ initial }: { initial: LibraryInitial }) {
   const router = useRouter();
-  const { brand, data, href, toast, mutationVersion, refresh } = useEditorial();
+  const { brand, data, demo, href, toast, mutationVersion, refresh } = useEditorial();
   const { openCreate } = useShell();
   const [kind, setKind] = useState<"" | CmsDocumentKind>((initial.kind as CmsDocumentKind) || "");
   const [state, setState] = useState<"" | CmsPublicationState>((initial.state as CmsPublicationState) || "");
@@ -187,6 +187,7 @@ export function Library({ initial }: { initial: LibraryInitial }) {
         <span>{magazineName ? <>Showing the <strong style={{ color: "var(--foreground)" }}>{magazineName}</strong> issue.</> : "Showing one issue."}</span>
         <Link className="ed-link" href={href("/cms/library")}>Show everything</Link>
         <Link className="ed-link" href={href("/cms/issues")}>All issues</Link>
+        {!demo && <a className="ed-link" href={`/api/cms/ratings/export?${new URLSearchParams({ brand, magazine_issue: magazineIssue })}`} download>Export its ratings</a>}
       </div>}
       {issue && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingBottom: 12, fontSize: 13, color: "var(--muted)" }}>
         <span>Showing one print issue.</span>

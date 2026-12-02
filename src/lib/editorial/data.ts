@@ -118,7 +118,7 @@ export interface EditorialData {
   inventory(brand: CmsBrand, signal?: AbortSignal): Promise<CmsMigrationInventory>;
   /** The Morweb gallery library: galleries with counts, and pages of files with the stories that use them. */
   mediaLibrary(brand: CmsBrand, signal?: AbortSignal): Promise<MediaLibraryOverview>;
-  mediaFiles(brand: CmsBrand, options: { gallery?: string | null; q?: string; status?: string; offset?: number; limit?: number }, signal?: AbortSignal): Promise<MediaFilePage>;
+  mediaFiles(brand: CmsBrand, options: { gallery?: string | null; q?: string; status?: string; sort?: string; offset?: number; limit?: number }, signal?: AbortSignal): Promise<MediaFilePage>;
   signOut(): Promise<void>;
   /** Fires after any mutation so views can refresh. */
   subscribe(listener: () => void): () => void;
@@ -831,10 +831,11 @@ export function demoMediaLibrary(): MediaLibraryOverview {
   const totals = galleries.reduce((t, g) => ({ galleries: t.galleries + 1, files: t.files + g.files, stored: t.stored + g.stored, pending: t.pending + g.pending, failed: t.failed + g.failed, bytes: t.bytes + g.bytes }), { galleries: 0, files: 0, stored: 0, pending: 0, failed: 0, bytes: 0 });
   return { galleries, totals };
 }
-export function demoMediaFiles(options: { gallery?: string | null; q?: string; status?: string; offset?: number; limit?: number }): MediaFilePage {
+export function demoMediaFiles(options: { gallery?: string | null; q?: string; status?: string; sort?: string; offset?: number; limit?: number }): MediaFilePage {
   const q = (options.q ?? "").toLowerCase();
   const words = (f: MediaFile) => [f.file_name, f.seo_name ?? "", f.seo_title ?? "", f.seo_alt ?? "", f.alt, ...f.keywords].join(" ").toLowerCase().replace(/-/g, " ");
   const all = [...DEMO_IMPORTED, ...DEMO_FILES].filter(f => (!options.gallery || f.gallery_id === options.gallery) && (!q || q.split(/\s+/).every(word => words(f).includes(word))) && (!options.status || f.status === options.status));
+  if (options.sort === "name") all.sort((a, b) => a.file_name.localeCompare(b.file_name));
   const offset = options.offset ?? 0, limit = options.limit ?? 60;
   return { files: all.slice(offset, offset + limit), total: all.length, offset, limit };
 }

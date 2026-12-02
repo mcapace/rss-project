@@ -280,7 +280,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
   const seo = (draft.metadata.seo && typeof draft.metadata.seo === "object" && !Array.isArray(draft.metadata.seo) ? draft.metadata.seo : {}) as CmsJsonObject;
   const rating = (draft.metadata.rating && typeof draft.metadata.rating === "object" && !Array.isArray(draft.metadata.rating) ? draft.metadata.rating : {}) as CmsJsonObject;
   const states: CmsPublicationState[] = document.publication_state === "published" ? ["published", "unpublished"] : ["draft", "review", "unpublished"];
-  const tabs: { id: Tab; label: string }[] = [{ id: "write", label: "Write" }, { id: "preview", label: "Preview" }, { id: "history", label: "History" }, { id: "sources", label: "Sources" }, ...(mediaMeta.length ? [{ id: "media" as Tab, label: `Media (${mediaMeta.length})` }] : [])];
+  const tabs: { id: Tab; label: string }[] = [{ id: "write", label: "Write" }, { id: "preview", label: "Preview" }, { id: "media", label: mediaMeta.length ? `Media (${mediaMeta.length})` : "Media" }, { id: "history", label: "History" }, { id: "sources", label: "Sources" }];
   const warnings = stringList(document.metadata.warnings);
 
   return <div className="ed-doc">
@@ -395,7 +395,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
                 toast(failure instanceof Error ? failure.message : "The image could not be added.", "error");
               } finally { setUploading(false); }
             }} />
-            <Button size="sm" icon={Upload} disabled={uploading} onClick={() => imageFile.current?.click()}>{uploading ? "Adding…" : "Add an image"}</Button>
+            <Button size="sm" icon={Upload} disabled={uploading} onClick={() => imageFile.current?.click()}>{uploading ? "Adding…" : document.kind === "rating" || document.kind === "product_review" ? "Add a bottle shot" : "Add an image"}</Button>
           </div>
           {mediaMeta.map((item, index) => {
             const preview = media.data?.find(entry => entry.index === index) ?? (null as MediaItem | null);

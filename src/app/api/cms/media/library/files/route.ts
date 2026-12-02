@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const brand = brandValue(params.get("brand"));
     return cmsJson(await mediaLibraryFiles(brand, user, {
-      gallery: params.get("gallery"), q: params.get("q"), status: params.get("status"),
+      gallery: params.get("gallery"), q: params.get("q"), status: params.get("status"), sort: params.get("sort"),
       offset: Number(params.get("offset") ?? 0) || 0, limit: Number(params.get("limit") ?? 60) || 60,
     }));
   } catch (error) { return cmsFailure(error); }

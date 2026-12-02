@@ -73,7 +73,7 @@ function searchTerm(q: string | null | undefined): string {
   return value;
 }
 
-export async function mediaLibraryFiles(brand: CmsBrand, user: CmsUser, options: { gallery?: string | null; q?: string | null; status?: string | null; offset?: number; limit?: number }): Promise<MediaFilePage> {
+export async function mediaLibraryFiles(brand: CmsBrand, user: CmsUser, options: { gallery?: string | null; q?: string | null; status?: string | null; sort?: string | null; offset?: number; limit?: number }): Promise<MediaFilePage> {
   assertBrand(user, brand);
   const limit = Math.min(120, Math.max(1, options.limit ?? 60));
   const offset = Math.max(0, options.offset ?? 0);
@@ -92,7 +92,11 @@ export async function mediaLibraryFiles(brand: CmsBrand, user: CmsUser, options:
     let query = cmsDb().from("cms_media_files").select(COLUMNS, { count: "exact" }).eq("brand", brand);
     if (options.gallery) query = query.eq("source_gallery_id", options.gallery);
     if (status) query = query.eq("status", status);
-    query = options.gallery ? query.order("sort_order", { ascending: true, nullsFirst: false }).order("file_name") : query.order("uploaded_at", { ascending: false, nullsFirst: false }).order("file_name");
+    query = options.sort === "name"
+      ? query.order("file_name", { ascending: true })
+      : options.gallery
+        ? query.order("sort_order", { ascending: true, nullsFirst: false }).order("file_name")
+        : query.order("uploaded_at", { ascending: false, nullsFirst: false }).order("file_name");
     const { data, error, count } = await query.range(offset, offset + limit - 1);
     if (error) databaseError(error);
     rows = (data ?? []) as unknown as FileRow[];

@@ -765,6 +765,9 @@ describe("publishing from the workspace", () => {
     const rated = await ingest(morweb("Posts:issue-rate", { kind: "rating", title: "Issue bottle", body_html: "<p>Honey and oak.</p>", publication_state: "draft", published_at: null, issue_uuid: id, metadata: { rating: { score: 94 } } }));
     const held = await ingest(webArchive("public-app:issue:held", { title: "Held entry", issue_uuid: id, body_html: "<p>Captured.</p>", publication_state: "draft", published_at: null }));
     const live = await ingest(morweb("Posts:issue-live", { title: "Already live", issue_uuid: id, publication_state: "published", published_at: "2026-01-01T15:00:00Z" }));
+    // An editor took this one down on purpose: publishing the issue must not bring it back.
+    const takenDown = await ingest(morweb("Posts:issue-down", { title: "Taken down", issue_uuid: id, publication_state: "published", published_at: "2026-01-02T15:00:00Z" }));
+    await db.query("SELECT public.cms_unpublish_document($1::uuid,$2::integer,'editor@example.test')", [takenDown.document_id, 1]);
     const later = new Date(Date.now() + 2 * 864e5).toISOString();
     const result = (await db.query<{ result: { published: number; already: number; skipped: { id: string; title: string }[]; published_ids: string[] } }>(
       "SELECT public.cms_publish_issue($1::uuid,$2::timestamptz,'editor@example.test') AS result", [id, later],
@@ -782,6 +785,8 @@ describe("publishing from the workspace", () => {
     expect(new Date(byId[rated.document_id].published_at).toISOString()).toBe(later);
     expect(byId[held.document_id].publication_state).not.toBe("published");
     expect(byId[live.document_id].publication_state).toBe("published");
+    expect(byId[takenDown.document_id].publication_state).toBe("unpublished");
+    expect(result.published_ids).not.toContain(takenDown.document_id);
     expect((await db.query<{ status: string }>("SELECT status FROM public.issues WHERE id=$1", [id])).rows[0].status).toBe("review");
     const preparing = await issue("processing");
     await expect(db.query("SELECT public.cms_publish_issue($1::uuid,NULL,'editor@example.test')", [preparing])).rejects.toThrow("not ready to publish");

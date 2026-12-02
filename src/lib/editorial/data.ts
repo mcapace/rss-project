@@ -430,7 +430,7 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       const issue = demoIssues(now()).find(item => item.id === id);
       if (!issue) throw new DataError(404, "Issue not found.", "not_found");
       if (issue.status !== "review" && issue.status !== "published") throw new DataError(422, "This issue is not ready to publish", "validation_failed");
-      const waiting = store.documents.filter(doc => doc.issue_uuid === id && doc.publication_state !== "published");
+      const waiting = store.documents.filter(doc => doc.issue_uuid === id && (doc.publication_state === "draft" || doc.publication_state === "review"));
       const already = store.documents.filter(doc => doc.issue_uuid === id && doc.publication_state === "published").length;
       let published = 0;
       const skipped: IssuePublishResult["skipped"] = [];

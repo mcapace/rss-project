@@ -1,29 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button, Notice } from "@/components/editorial/ui";
 import "@/components/editorial/editorial.css";
 
-/** The reset link's one-time code (or token_hash), kept until the new password is saved. */
-function linkParams() {
-  const query = new URLSearchParams(window.location.search);
-  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  return { code: query.get("code") || "", token_hash: query.get("token_hash") || "", error: hash.get("error_description") || query.get("error_description") || "" };
-}
-
-export default function UpdatePasswordPage() {
+function UpdatePasswordForm() {
+  // The reset link's one-time code (or token_hash) stays in the address until the new password is saved. Supabase
+  // sends an expired or reused link back with the reason instead, which is shown before anyone types.
+  const params = useSearchParams();
+  const linkError = params.get("error_description");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(linkError ? `${linkError}. Ask for a new link from the sign-in page.` : "");
   const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    const link = linkParams();
-    // Supabase sends expired or reused links back with the reason in the address; say so before anyone types.
-    if (link.error) setError(`${link.error.replace(/\+/g, " ")}. Ask for a new link from the sign-in page.`);
-  }, []);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -32,7 +24,7 @@ export default function UpdatePasswordPage() {
     if (password !== confirm) { setError("The two passwords do not match."); return; }
     setPending(true);
     try {
-      const { code, token_hash } = linkParams();
+      const code = params.get("code") || "", token_hash = params.get("token_hash") || "";
       const response = await fetch("/api/reset/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password, code, token_hash }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "The password could not be changed.");
@@ -63,4 +55,8 @@ export default function UpdatePasswordPage() {
       </form>
     </section>
   </main>;
+}
+
+export default function UpdatePasswordPage() {
+  return <Suspense><UpdatePasswordForm /></Suspense>;
 }

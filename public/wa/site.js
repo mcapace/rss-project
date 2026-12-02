@@ -677,6 +677,15 @@ document.body.appendChild(waAds);
       .then(function (j) { if (j && j.picks) cache[key] = j; cb(j && j.picks ? j : null); }, function () { cb(null); });
   };
   window.WA.candidate = function (r, how, note) { return { slug: r.slug, name: r.n, score: r.s, price: r.p > 0 ? r.p : null, category: r.c, producer: r.pr || "", year: WA.reviewYear(r) || null, how: how, note: note || "" }; };
+  /* A review's issue as one tidy name ("Fall 2023" for " fal 2023 "), and its place in publishing order: Spring,
+     Summer, Fall, then Winter, the December issue. The same rules as cms_magazine_issue_name and _sort_key. */
+  window.WA.issueName = function (text) {
+    var v = String(text || "").replace(/\s+/g, " ").trim(), fixed = { "fal 2023": "Fall 2023", "winter 20222": "Winter 2022" }[v.toLowerCase()];
+    if (fixed) return fixed;
+    var m = /^(spring|summer|fall|winter) ((?:19|20)\d\d)$/i.exec(v);
+    return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() + " " + m[2] : v;
+  };
+  window.WA.issueOrder = function (name) { var m = /^(Spring|Summer|Fall|Winter) (\d{4})$/.exec(name || ""); return m ? +m[2] * 10 + ["Spring", "Summer", "Fall", "Winter"].indexOf(m[1]) + 1 : 0; };
   // Picks lean to bottles reviewed in the last five years, the ones a reader can still buy; older reviews follow unless the question asks for them.
   window.WA.reviewYear = function (r) { var m = /\b(?:19|20)\d{2}\b/.exec((r && r.issue) || "") || /^\d{4}/.exec((r && r.d) || ""); return m ? +m[0] : 0; };
   window.WA.RECENT = new Date().getFullYear() - 5;

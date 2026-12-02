@@ -4196,27 +4196,12 @@ body.cp-about .cp-plate img { object-position: 40% 50%; }
   .mast .burger { width: 36px; height: 36px; }
 }
 
-/* Homepage Top 20 (2026-12-02): in the flow under the news, still on the first screen.
-   Inset on the paper like the other cards. The carousel fills this frame, so the height
-   is the scene. 560px is the shortest height that still leaves room for the bottles. */
-.front-split { padding-bottom: 18px; }
-.front-split .rot-slide.on h3 { max-height: 2.6em; overflow: hidden; }
-.front-split .rot-slide.on p { max-height: 2.7em; overflow: hidden; }
-@media (min-width: 901px) {
-  .front-split .split-news .front .story.lead.has-img.rot-slide.on {
-    display: grid; grid-template-columns: minmax(180px, 34%) minmax(0, 1fr); gap: 8px 16px; align-content: center;
-  }
-  .front-split .split-news .front .story.lead.has-img.rot-slide.on img {
-    height: 168px; min-height: 0; aspect-ratio: auto; object-fit: cover; grid-row: 1 / span 3; align-self: center;
-  }
-}
-.front-split .home-t20 { padding: 16px 0 8px; }
+/* Homepage Top 20 (2026-12-02): after the news block, so the stories stay together.
+   The carousel fills this frame, so the height is the scene. 560px is the shortest
+   height that still leaves room for the bottles. */
+.home-t20.band { padding-top: 8px; padding-bottom: 18px; }
 .home-t20-fit { overflow: hidden; border-radius: 26px; background: #0d0907; box-shadow: 0 30px 70px -46px rgba(23, 18, 13, 0.55); }
 .home-t20-fit iframe { display: block; width: 100%; height: clamp(560px, 48vh, 640px); border: 0; background: #0d0907; }
-.front-split #frontMore { margin-top: 18px; }
-@media (max-width: 900px) {
-  .front-split .home-t20 { padding: 16px 0 0; }
-}
 @media (max-width: 700px) {
   .home-t20-fit { border-radius: 18px; }
   .home-t20-fit iframe { height: 560px; }

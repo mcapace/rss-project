@@ -738,8 +738,53 @@ describe("publishing from the workspace", () => {
       await db.exec(`SET ROLE ${role}`);
       await expect(db.exec("SELECT public.cms_publish_document(gen_random_uuid(),1,NULL,'x')")).rejects.toThrow("permission denied");
       await expect(db.exec("SELECT public.cms_unpublish_document(gen_random_uuid(),1,'x')")).rejects.toThrow("permission denied");
+      await expect(db.exec("SELECT public.cms_publish_issue(gen_random_uuid(),NULL,'x')")).rejects.toThrow("permission denied");
       await db.exec("RESET ROLE");
     }
+  });
+
+  it("publishes ratings, glossary, directory and collection entries, and a rating needs a score", async () => {
+    const rating = await ingest(morweb("Posts:rate-1", { kind: "rating", title: "Springbank 10", body_html: "<p>Smoke and orchard fruit.</p>", publication_state: "draft", published_at: null, metadata: { rating: { score: 93 } } }));
+    expect((await publish(rating.document_id, 1)).publication_state).toBe("published");
+    const bare = await ingest(morweb("Posts:rate-2", { kind: "rating", title: "No score", body_html: "<p>A note.</p>", publication_state: "draft", published_at: null, metadata: { rating: { score: null } } }));
+    await expect(publish(bare.document_id, 1)).rejects.toThrow("a score");
+    const note = await ingest(morweb("Posts:rate-3", { kind: "product_review", title: "A cigar", body_html: "<p></p>", publication_state: "draft", published_at: null, metadata: { rating: { score: 90 } } }));
+    await expect(publish(note.document_id, 1)).rejects.toThrow("the tasting note");
+    for (const [key, kind] of [["Posts:gloss-1", "glossary_entry"], ["Posts:dir-1", "directory_entry"], ["Posts:col-1", "collection_entry"]] as const) {
+      const created = await ingest(morweb(key, { kind, title: key, body_html: "<p>The entry.</p>", publication_state: "draft", published_at: null }));
+      const published = await publish(created.document_id, 1);
+      expect(published).toMatchObject({ kind, publication_state: "published" });
+    }
+    const emptyEntry = await ingest(morweb("Posts:gloss-2", { kind: "glossary_entry", title: "Empty", body_html: "<p> </p>", publication_state: "draft", published_at: null }));
+    await expect(publish(emptyEntry.document_id, 1)).rejects.toThrow("the entry text");
+  });
+
+  it("publishes every ready document in an issue and holds the ones that still need review", async () => {
+    const id = await issue("review");
+    const ready = await ingest(printed(id, 4, { title: "Ready story", metadata: {} }));
+    const rated = await ingest(morweb("Posts:issue-rate", { kind: "rating", title: "Issue bottle", body_html: "<p>Honey and oak.</p>", publication_state: "draft", published_at: null, issue_uuid: id, metadata: { rating: { score: 94 } } }));
+    const held = await ingest(webArchive("public-app:issue:held", { title: "Held entry", issue_uuid: id, body_html: "<p>Captured.</p>", publication_state: "draft", published_at: null }));
+    const live = await ingest(morweb("Posts:issue-live", { title: "Already live", issue_uuid: id, publication_state: "published", published_at: "2026-01-01T15:00:00Z" }));
+    const later = new Date(Date.now() + 2 * 864e5).toISOString();
+    const result = (await db.query<{ result: { published: number; already: number; skipped: { id: string; title: string }[]; published_ids: string[] } }>(
+      "SELECT public.cms_publish_issue($1::uuid,$2::timestamptz,'editor@example.test') AS result", [id, later],
+    )).rows[0].result;
+    expect(result.published).toBe(2);
+    expect(result.already).toBe(1);
+    expect(result.published_ids).toEqual(expect.arrayContaining([ready.document_id, rated.document_id]));
+    expect(result.skipped.map(row => row.id)).toEqual([held.document_id]);
+    expect(result.skipped[0].title).toBe("Held entry");
+    const states = (await db.query<{ id: string; publication_state: string; published_at: string }>(
+      "SELECT id, publication_state, published_at FROM public.cms_documents WHERE issue_uuid=$1", [id],
+    )).rows;
+    const byId = Object.fromEntries(states.map(row => [row.id, row]));
+    expect(byId[ready.document_id].publication_state).toBe("published");
+    expect(new Date(byId[rated.document_id].published_at).toISOString()).toBe(later);
+    expect(byId[held.document_id].publication_state).not.toBe("published");
+    expect(byId[live.document_id].publication_state).toBe("published");
+    expect((await db.query<{ status: string }>("SELECT status FROM public.issues WHERE id=$1", [id])).rows[0].status).toBe("review");
+    const preparing = await issue("processing");
+    await expect(db.query("SELECT public.cms_publish_issue($1::uuid,NULL,'editor@example.test')", [preparing])).rejects.toThrow("not ready to publish");
   });
 });
 

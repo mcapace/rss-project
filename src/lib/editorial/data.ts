@@ -55,6 +55,35 @@ export type PrintIssue = {
 
 export type SessionUser = CmsUser;
 
+export type IssuePublishResult = {
+  issue_uuid: string;
+  published: number;
+  already: number;
+  skipped: { id: string; title: string; reason: string }[];
+};
+
+/** The same checks the database applies before a document can go on the website. */
+function assertPublishable(document: CmsDocument) {
+  const review = document.metadata.review;
+  if (review && typeof review === "object" && !Array.isArray(review) && (review as CmsJsonObject).required === true) {
+    throw new DataError(422, "A document requiring review cannot be published", "validation_failed");
+  }
+  const missing: string[] = [];
+  if (!document.title.trim()) missing.push("a headline");
+  const textName = document.kind === "rating" || document.kind === "product_review"
+    ? "the tasting note"
+    : document.kind === "glossary_entry" || document.kind === "directory_entry" || document.kind === "collection_entry"
+      ? "the entry text"
+      : "the story text";
+  if (!document.body_html.replace(/<[^>]*>|&nbsp;/g, "").trim()) missing.push(textName);
+  if (document.kind === "rating" || document.kind === "product_review") {
+    const rating = document.metadata.rating;
+    const score = rating && typeof rating === "object" && !Array.isArray(rating) ? (rating as CmsJsonObject).score : null;
+    if (typeof score !== "number" || !Number.isInteger(score) || score < 0 || score > 100) missing.push("a score");
+  }
+  if (missing.length) throw new DataError(422, `Before publishing, add ${missing.join(" and ")}`, "validation_failed");
+}
+
 export class DataError extends Error {
   constructor(public status: number, message: string, public code = "request_failed") {
     super(message);
@@ -72,6 +101,8 @@ export interface EditorialData {
   publishDocument(id: string, expectedRevision: number, publishAt?: string | null): Promise<CmsDocument>;
   /** Take a published story off the website. */
   unpublishDocument(id: string, expectedRevision: number): Promise<CmsDocument>;
+  /** Publish or schedule every document in one issue that is ready. Held items stay held and are named. */
+  publishIssue(id: string, publishAt?: string | null): Promise<IssuePublishResult>;
   createDocument(input: { brand: CmsBrand; kind: CmsDocumentKind; title: string }): Promise<CmsDocument>;
   history(id: string, signal?: AbortSignal): Promise<HistoryData>;
   media(id: string, signal?: AbortSignal): Promise<MediaItem[]>;
@@ -168,6 +199,11 @@ export function createLiveData(): EditorialData {
       const result = await request<{ document: CmsDocument }>(`/api/cms/documents/${encodeURIComponent(id)}/publish`, jsonInit("DELETE", { expected_revision: expectedRevision }));
       emitter.emit();
       return result.document;
+    },
+    async publishIssue(id, publishAt) {
+      const result = await request<IssuePublishResult>(`/api/cms/issues/${encodeURIComponent(id)}/publish`, jsonInit("POST", { publish_at: publishAt ?? null }));
+      emitter.emit();
+      return result;
     },
     async createDocument(input) {
       const created = await request<{ document_id: string }>("/api/cms/documents", jsonInit("POST", input));
@@ -370,8 +406,7 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       await latency();
       const current = find(id);
       if (current.revision !== expectedRevision) throw new DataError(409, "Another editor saved a newer version. Reload before publishing.", "revision_conflict");
-      if (!current.title.trim()) throw new DataError(422, "Before publishing, add a headline", "validation_failed");
-      if (!current.body_html.replace(/<[^>]*>|&nbsp;/g, "").trim()) throw new DataError(422, "Before publishing, add the story text", "validation_failed");
+      assertPublishable(current);
       const stamp = now().toISOString();
       const slug = (current.slug || current.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120) || `story-${current.id.slice(0, 8)}`;
       const next: CmsDocument = { ...current, slug, publication_state: "published", published_at: publishAt || (current.publication_state === "published" ? current.published_at : null) || stamp, revision: current.revision + 1, updated_at: stamp };
@@ -389,6 +424,25 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       persist();
       emitter.emit();
       return structuredClone(next);
+    },
+    async publishIssue(id, publishAt) {
+      await latency();
+      const issue = demoIssues(now()).find(item => item.id === id);
+      if (!issue) throw new DataError(404, "Issue not found.", "not_found");
+      if (issue.status !== "review" && issue.status !== "published") throw new DataError(422, "This issue is not ready to publish", "validation_failed");
+      const waiting = store.documents.filter(doc => doc.issue_uuid === id && doc.publication_state !== "published");
+      const already = store.documents.filter(doc => doc.issue_uuid === id && doc.publication_state === "published").length;
+      let published = 0;
+      const skipped: IssuePublishResult["skipped"] = [];
+      for (const doc of waiting) {
+        try {
+          await this.publishDocument(doc.id, doc.revision, publishAt);
+          published += 1;
+        } catch (error) {
+          skipped.push({ id: doc.id, title: doc.title, reason: error instanceof Error ? error.message : "Could not publish" });
+        }
+      }
+      return { issue_uuid: id, published, already, skipped };
     },
     async createDocument(input) {
       await latency();

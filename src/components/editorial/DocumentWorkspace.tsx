@@ -422,9 +422,13 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
           const upcoming = live && at && at.getTime() > nowMs;
           const planned = schedule && new Date(schedule.publish_at).getTime() > nowMs ? schedule.publish_at : null;
           const hasLead = mediaMeta.some(item => item.is_lead === true) || !!(draft.metadata.lead_image && typeof draft.metadata.lead_image === "object");
+          const isRating = document.kind === "rating" || document.kind === "product_review";
+          const isEntry = document.kind === "glossary_entry" || document.kind === "directory_entry" || document.kind === "collection_entry";
+          const score = typeof rating.score === "number" && Number.isInteger(rating.score) && rating.score >= 0 && rating.score <= 100;
           const checks = [
-            { ok: !!draft.title.trim(), label: "Headline", required: true },
-            { ok: !!stripHtml(draft.body_html).trim(), label: "Story text", required: true },
+            { ok: !!draft.title.trim(), label: isRating ? "Bottle name" : isEntry ? "Name" : "Headline", required: true },
+            { ok: !!stripHtml(draft.body_html).trim(), label: isRating ? "Tasting note" : isEntry ? "Entry text" : "Story text", required: true },
+            ...(isRating ? [{ ok: score, label: "Score", required: true }] : []),
             { ok: !!draft.byline.trim(), label: "Byline" },
             { ok: !!sectionOf(draft.metadata), label: "Section" },
             { ok: !!draft.excerpt.trim(), label: "Summary" },
@@ -441,7 +445,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
               {!live && <Button size="sm" icon={Send} disabled={blocked || busy} onClick={() => void publish(planned ? "schedule" : "now")}>{publishing ? "Publishing…" : planned ? `Schedule for ${formatDateTime(planned)}` : dirty ? "Save and publish" : "Publish now"}</Button>}
               {!live && planned && <Button size="sm" variant="subtle" disabled={blocked || busy} onClick={() => void publish("now")}>Publish now instead</Button>}
               {upcoming && <Button size="sm" icon={Send} disabled={busy} onClick={() => void publish("now")}>Publish now</Button>}
-              {live && <Button size="sm" variant="subtle" icon={EyeOff} disabled={busy} onClick={() => { if (window.confirm("Take this story off the website? Its address stops working until it is published again.")) void publish("unpublish"); }}>{upcoming ? "Cancel schedule" : "Unpublish"}</Button>}
+              {live && <Button size="sm" variant="subtle" icon={EyeOff} disabled={busy} onClick={() => { if (window.confirm("Take this off the website? Its address stops working until it is published again.")) void publish("unpublish"); }}>{upcoming ? "Cancel schedule" : "Unpublish"}</Button>}
             </div>
             {!live && gate && <small>Clear the review findings before publishing.</small>}
             {!live && !document.slug && !draft.slug && <small>The address is made from the headline when you publish.</small>}

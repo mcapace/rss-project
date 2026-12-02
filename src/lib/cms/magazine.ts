@@ -22,6 +22,10 @@ export type MagazineIssue = {
   live_ratings: number;
   live_stories: number;
   scheduled: number;
+  /** Drafts and items under review that Publish issue would put live (a missing score or note still stops one). */
+  ready: number;
+  /** Drafts still flagged in the review queue; publishing the issue skips them until they are resolved. */
+  held: number;
 };
 
 /** In publishing order: a Winter issue is the December issue of its year. */
@@ -79,6 +83,6 @@ export function normalizeMagazineIssue(row: Record<string, unknown>): MagazineIs
     sort_key: count(row.sort_key), on_sale: typeof row.on_sale === "string" ? row.on_sale : null,
     cover_url: str(row.cover_url), blurb: str(row.blurb), collage_url: str(row.collage_url), digital_url: str(row.digital_url),
     updated_at: typeof row.updated_at === "string" ? row.updated_at : null, updated_by: typeof row.updated_by === "string" ? row.updated_by : null,
-    ratings: count(row.ratings), stories: count(row.stories), live_ratings: count(row.live_ratings), live_stories: count(row.live_stories), scheduled: count(row.scheduled),
+    ratings: count(row.ratings), stories: count(row.stories), live_ratings: count(row.live_ratings), live_stories: count(row.live_stories), scheduled: count(row.scheduled), ready: count(row.ready), held: count(row.held),
   };
 }

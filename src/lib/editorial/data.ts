@@ -68,6 +68,9 @@ export type IssuePublishResult = {
   skipped: { id: string; title: string; reason: string }[];
 };
 
+/** Publishing a magazine issue from the Issues page: what went live (or was scheduled), and what stayed back. */
+export type MagazineIssuePublishResult = Omit<IssuePublishResult, "issue_uuid"> & { issue_id: string; name: string };
+
 /** A review spreadsheet read (preview) or imported (confirm). */
 export type ReviewImportResult = {
   rows?: ReviewCsvRow[];
@@ -134,6 +137,8 @@ export interface EditorialData {
   saveMagazineIssue(id: string | null, brand: CmsBrand, fields: MagazineIssueFields): Promise<MagazineIssue>;
   /** Put a story or review in an issue, or take it out (issueId null). */
   setDocumentMagazineIssue(id: string, expectedRevision: number, issueId: string | null): Promise<CmsDocument>;
+  /** Publish (or schedule) every draft and item under review in a magazine issue. */
+  publishMagazineIssue(id: string, publishAt?: string | null): Promise<MagazineIssuePublishResult>;
   /** Read a Buying Guide spreadsheet; with confirm, create its rows as rating drafts held for review in the issue. */
   importReviewSpreadsheet(input: { brand: CmsBrand; csv: string; issueId: string | null; confirm: boolean }): Promise<ReviewImportResult>;
   inventory(brand: CmsBrand, signal?: AbortSignal): Promise<CmsMigrationInventory>;
@@ -282,6 +287,11 @@ export function createLiveData(): EditorialData {
       emitter.emit();
       return result.document;
     },
+    async publishMagazineIssue(id, publishAt) {
+      const result = await request<MagazineIssuePublishResult>(`/api/cms/magazine-issues/${encodeURIComponent(id)}/publish`, jsonInit("POST", { publish_at: publishAt ?? null }));
+      emitter.emit();
+      return result;
+    },
     async listIssues(brand, signal) {
       const result = await request<{ issues: PrintIssue[] }>(`/api/issues${brand ? `?brand=${brand}` : ""}`, { signal });
       return result.issues;
@@ -373,7 +383,7 @@ export function createLiveData(): EditorialData {
 export const DEMO_STORAGE_KEY = "editorial-demo-store-v1";
 export const DEMO_USER: CmsUser = { id: "demo", email: "demo.editor@mshanken.com", role: "admin", brands: [...CMS_BRANDS] };
 
-type DemoMagazineIssue = Omit<MagazineIssue, "ratings" | "stories" | "live_ratings" | "live_stories" | "scheduled">;
+type DemoMagazineIssue = Omit<MagazineIssue, "ratings" | "stories" | "live_ratings" | "live_stories" | "scheduled" | "ready" | "held">;
 type DemoStore = { documents: CmsDocument[]; histories: Record<string, CmsDocumentRevision[]>; newsletters?: NewsletterSend[]; magazineIssues?: DemoMagazineIssue[] };
 
 const seasonSort = (season: string | null, year: number | null) => (year ?? 0) * 10 + (season ? MAGAZINE_SEASONS.indexOf(season as typeof MAGAZINE_SEASONS[number]) + 1 : 0);
@@ -616,12 +626,16 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       const at = now().toISOString();
       const live = (doc: CmsDocument) => doc.publication_state === "published" && (!doc.published_at || doc.published_at <= at);
       const isReview = (doc: CmsDocument) => doc.kind === "rating" || doc.kind === "product_review";
+      const waiting = (doc: CmsDocument) => doc.publication_state === "draft" || doc.publication_state === "review";
+      const flagged = (doc: CmsDocument) => { const review = doc.metadata.review; return !!review && typeof review === "object" && !Array.isArray(review) && review.required === true; };
       return demoMagazineList().filter(issue => issue.brand === brand).map(issue => {
         const docs = store.documents.filter(doc => doc.magazine_issue_id === issue.id);
         return {
           ...issue, ratings: docs.filter(isReview).length, stories: docs.filter(doc => !isReview(doc)).length,
           live_ratings: docs.filter(doc => isReview(doc) && live(doc)).length, live_stories: docs.filter(doc => !isReview(doc) && live(doc)).length,
           scheduled: docs.filter(doc => doc.publication_state === "published" && !!doc.published_at && doc.published_at > at).length,
+          ready: docs.filter(doc => waiting(doc) && !flagged(doc)).length,
+          held: docs.filter(doc => waiting(doc) && flagged(doc)).length,
         };
       }).sort((a, b) => b.sort_key - a.sort_key || b.name.localeCompare(a.name));
     },
@@ -690,6 +704,25 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       persist();
       emitter.emit();
       return structuredClone(next);
+    },
+    async publishMagazineIssue(id, publishAt) {
+      await latency();
+      const issue = demoMagazineList().find(item => item.id === id);
+      if (!issue) throw new DataError(404, "Issue not found.", "not_found");
+      const docs = store.documents.filter(doc => doc.magazine_issue_id === id);
+      const already = docs.filter(doc => doc.publication_state === "published").length;
+      const unpublished = docs.filter(doc => doc.publication_state === "unpublished").length;
+      let published = 0;
+      const skipped: MagazineIssuePublishResult["skipped"] = [];
+      for (const doc of docs.filter(item => item.publication_state === "draft" || item.publication_state === "review")) {
+        try {
+          await this.publishDocument(doc.id, doc.revision, publishAt);
+          published += 1;
+        } catch (error) {
+          skipped.push({ id: doc.id, title: doc.title, reason: error instanceof Error ? error.message : "Could not publish" });
+        }
+      }
+      return { issue_id: id, name: issue.name, published, already, unpublished, skipped };
     },
     async listIssues(brand) {
       await latency();

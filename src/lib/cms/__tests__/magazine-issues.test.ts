@@ -12,6 +12,7 @@ import { PATCH as editIssue } from "@/app/api/cms/magazine-issues/[id]/route";
 import { PUT as setDocumentIssue } from "@/app/api/cms/documents/[id]/magazine-issue/route";
 import { POST as importReviews } from "@/app/api/cms/reviews/import/route";
 import { GET as exportRatings } from "@/app/api/cms/ratings/export/route";
+import { POST as publishIssue } from "@/app/api/cms/magazine-issues/[id]/publish/route";
 import { magazineIssueFields } from "../magazine";
 
 const issueId = "e400788c-3282-4077-a993-4f31b8251111";
@@ -34,6 +35,7 @@ beforeEach(() => {
     if (name === "cms_magazine_issue_summaries") return { data: [summary], error: null };
     if (name === "cms_save_magazine_issue") return { data: { id: issueId }, error: null };
     if (name === "cms_ingest_document") return { data: { action: "created", document_id: documentId }, error: null };
+    if (name === "cms_publish_magazine_issue") return { data: { issue_id: issueId, name: "Spring 2027", published: 2, already: 1, unpublished: 0, published_ids: [documentId], skipped: [{ id: "x", title: "Held", reason: "A document requiring review cannot be published" }] }, error: null };
     if (name === "cms_set_document_magazine_issue") return { data: { id: documentId, body_html: "<p>Note.</p>", magazine_issue_id: issueId }, error: null };
     return { data: null, error: { code: "PGRST202" } };
   });
@@ -153,5 +155,24 @@ describe("ratings export", () => {
     expect(filters).toContainEqual(["magazine_issue_id", issueId]);
     expect((await exportRatings(request("/api/cms/ratings/export?brand=ws"))).status).toBe(403);
     expect((await exportRatings(request("/api/cms/ratings/export?brand=wa&magazine_issue=nope"))).status).toBe(422);
+  });
+});
+
+describe("publishing a magazine issue", () => {
+  it("publishes now or at a time, for an issue of the editor's publication only", async () => {
+    const response = await publishIssue(request(`/api/cms/magazine-issues/${issueId}/publish`, "POST", {}), { params: Promise.resolve({ id: issueId }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ issue_id: issueId, name: "Spring 2027", published: 2, already: 1, unpublished: 0, skipped: [expect.objectContaining({ title: "Held" })] });
+    expect(rpc).toHaveBeenCalledWith("cms_publish_magazine_issue", { p_issue_id: issueId, p_publish_at: null, p_actor: "verified-editor" });
+
+    const at = "2026-12-15T15:00:00.000Z";
+    await publishIssue(request(`/api/cms/magazine-issues/${issueId}/publish`, "POST", { publish_at: at }), { params: Promise.resolve({ id: issueId }) });
+    expect(rpc).toHaveBeenLastCalledWith("cms_publish_magazine_issue", expect.objectContaining({ p_publish_at: at }));
+
+    expect((await publishIssue(request(`/api/cms/magazine-issues/${issueId}/publish`, "POST", { publish_at: "soon" }), { params: Promise.resolve({ id: issueId }) })).status).toBe(422);
+    expect((await publishIssue(request(`/api/cms/magazine-issues/${issueId}/publish`, "POST", {}, "https://elsewhere.example"), { params: Promise.resolve({ id: issueId }) })).status).toBe(403);
+    issueRow = null;
+    expect((await publishIssue(request(`/api/cms/magazine-issues/${issueId}/publish`, "POST", {}), { params: Promise.resolve({ id: issueId }) })).status).toBe(404);
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 });

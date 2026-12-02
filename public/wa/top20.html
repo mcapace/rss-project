@@ -56,6 +56,7 @@ WA.ready(function () { WA.top20(function (T) { Promise.all([fetch("videos.json")
     return String(t || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).map(function (x) { var m = x.match(/^(\d+)(?:st|nd|rd|th)$/); return m ? m[1] : x; }).filter(function (x) { if (!x || STOP[x] || x === "0") return false; if (/^\d+$/.test(x) || /^[a-z]\d+$/.test(x)) return true; return x.length > 2; });
   }
   function match(e) {
+    if (e.slug) { for (var s = 0; s < data.length; s++) if (data[s].slug === e.slug) return data[s]; return { slug: e.slug }; }
     var want = tokens(e.title), best = null, bs = -1;
     for (var i = 0; i < data.length; i++) {
       var r = data[i];

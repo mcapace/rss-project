@@ -6,6 +6,7 @@ import { deliveryEnabled } from "@/lib/cms/runtime-config";
 import { leadImagePath } from "@/lib/cms/lead-image";
 import { sponsorship } from "@/lib/cms/sponsored";
 import { onlyLive } from "./live";
+import { ratingArchiveRow } from "./punch";
 
 /**
  * Stories published from the CMS, in the site's story-index shape (public/wa/stories.json), so the home page, the
@@ -167,6 +168,31 @@ export async function liveStories(): Promise<LiveList> {
     ? await Promise.all([takenDownOf(["article", "legacy_record"], index.stories, clock), takenDownOf(["rating"], index.ratings, clock)])
     : [[], []];
   return { stories, removed, removedRatings, sponsored: stories.filter(s => s.sp).map(s => (s.spBy ? { slug: s.slug, by: s.spBy } : { slug: s.slug })) };
+}
+
+/** Ratings published from the CMS that ratings.json does not list yet, in the finder's row shape. */
+export async function liveRatings() {
+  const now = new Date().toISOString();
+  const [published, index] = await Promise.all([
+    cmsDb().from("cms_documents").select("slug,title,published_at,metadata").eq("brand", "wa").eq("kind", "rating")
+      .eq("publication_state", "published").not("slug", "is", null).not("published_at", "is", null).lte("published_at", now)
+      .order("published_at", { ascending: false }).limit(200),
+    publicIndex().catch(() => null),
+  ]);
+  if (published.error) throw new Error(published.error.message);
+  const rows = ((published.data || []) as { slug: string; title: string; published_at: string; metadata: Record<string, unknown> }[])
+    .filter(row => !index?.ratings.has(row.slug.toLowerCase()))
+    .map(row => {
+      const rating = obj(obj(row.metadata).rating);
+      const num = (value: unknown) => typeof value === "number" ? value : null;
+      return ratingArchiveRow({
+        slug: row.slug, title: row.title, category: typeof rating.category === "string" ? rating.category : "",
+        score: num(rating.score) ?? undefined, price: num(rating.price) ?? undefined, abv: num(rating.abv) ?? undefined,
+        producer: typeof rating.producer === "string" ? rating.producer : "", taster: typeof rating.taster === "string" ? rating.taster : "",
+        issue: typeof rating.issue === "string" ? rating.issue : "", published: row.published_at,
+      });
+    });
+  return rows;
 }
 
 /**

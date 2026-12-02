@@ -16,10 +16,10 @@
 <header class="mast">
   <nav aria-label="Sections"><a href="finder.html">Ratings</a><a href="stories.html">Stories</a><a href="guides.html">Guides</a><a href="cocktails.html">Cocktails</a><a href="travel.html">Travel</a><a href="top20.html">Top 20</a><a href="ninety.html">90+ Club</a><a href="video.html">Video</a><a href="producers.html">Producers</a><a href="industry.html">Industry</a></nav>
   <a class="wordmark" href="index.html"><img src="logo.svg" alt="Whisky Advocate" width="620" height="212"></a>
-  <div class="tools"><a class="pill fest-pill" href="index.html#whiskyfest">WhiskyFest · Nov 20</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
+  <div class="tools"><a class="pill fest-pill" href="index.html#whiskyfest">WhiskyFest · See you in 2027</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
 </header>
 
-<main id="main-content" class="cp-main">
+<main id="main-content" class="cp-main" data-cms-body="contact.html">
 <section class="band cp-band">
   <div class="read-frame">
   <nav class="cp-family" aria-label="Company pages"><a href="about.html">About</a><a href="contact.html" aria-current="page">Contact</a><a href="retailers.html">Where to buy</a><a href="retailer-club.html">Retailer club</a><a href="newsletter.html">Newsletters</a><a href="app.html">WhiskyFest app</a><a href="privacy.html">Privacy policy</a></nav>
@@ -101,5 +101,6 @@
 <script src="reader.js"></script>
 <script>WA.ready(function () {});</script>
 <script src="cp.js"></script>
+<script>document.querySelectorAll("[data-cms-body]").forEach(function (node) { fetch("/api/wa/page?file=" + encodeURIComponent(node.getAttribute("data-cms-body"))).then(function (r) { return r.json(); }).then(function (j) { if (j && j.html) node.innerHTML = j.html; }).catch(function () {}); });</script>
 </body>
 </html>

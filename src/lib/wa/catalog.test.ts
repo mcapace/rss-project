@@ -53,4 +53,12 @@ describe("ingredient matching", () => {
     expect(catalog.validRecipe({name:"Horse’s Neck",slug:"bad",ingredients:["bourbon Ginger ale to taste Lemon spiral"],method:"Mix"})).toBe(false);
     expect(catalog.validRecipe(recipes.find((r: {name:string}) => r.name === "Poison Apple"))).toBe(true);
   });
+  it("treats high proof as a strength instead of a word the bottle name must contain", () => {
+    const intent = catalog.understand("high proof");
+    expect(intent.terms).toEqual([]);
+    expect(intent.abv).toBe(50);
+    const hits = catalog.apply(intent, [{ n: "A cask", pr: "X", c: "Rye Whiskey", p: 80, s: 90, a: 62, by: "David Fleming" }, { n: "A mild one", pr: "X", c: "Rye Whiskey", p: 40, s: 91, a: 40, by: "" }]);
+    expect(hits.map((row: { n: string }) => row.n)).toEqual(["A cask"]);
+    expect(catalog.nameScore(catalog.nameTerms("David Fleming"), { n: "Some bottle", pr: "Maker", by: "David Fleming" })).toBeGreaterThan(0);
+  });
 });

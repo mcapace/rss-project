@@ -1,0 +1,31 @@
+# Editor guide
+
+A short guide for the weekly work in the Whisky Advocate CMS at `/cms`.
+
+## Write and publish a story
+
+Open Articles, or New, and choose a story. Write the headline, the summary, and the body. The summary accepts `*italics*` for a magazine name. Save, then Publish. A scheduled time keeps it off the site until then. Pin a story from Front page when it should lead the home page.
+
+## Enter and publish a review
+
+Open Ratings and create a review. Pick a style from the list, enter the score, and set ABV (or leave a percentage in the title and run the ABV fill). Choose the issue, such as Spring 2027. Publish. It appears in the ratings finder within about a minute. The issue itself appears in the Issue filter and on the magazine page only after a review from it is live.
+
+## Set up an issue and publish its reviews
+
+Open Issues and add the issue: name, season, year, blurb, cover, and the digital edition link. Tag each review with that name. In the library, filter to the issue, choose Select all in this issue, and Schedule or Publish now.
+
+## Upload and crop images
+
+On a story or a rating, use Add an image. The picture is stored once and filed in the media library. Set the caption, credit, and alt text before you publish. On Media, Import story images files pictures that are already on stories.
+
+## Schedule
+
+Set a publish time in the future on one document, or on a whole selection. Scheduled reviews stay out of the finder, the public ratings, and the issue list until that time.
+
+## See who changed something
+
+Open the document and choose History. Every save, including a cleared review, is a revision with the person and the note.
+
+## Password reset
+
+On the sign-in page, choose Email me a reset link. The reply is the same whether or not the address has an account. The link returns to `/login/update`. Supabase must allow that address as a redirect URL.

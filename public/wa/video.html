@@ -16,7 +16,7 @@
 <header class="mast">
   <nav aria-label="Sections"><a href="finder.html">Ratings</a><a href="stories.html">Stories</a><a href="guides.html">Guides</a><a href="cocktails.html">Cocktails</a><a href="travel.html">Travel</a><a href="top20.html">Top 20</a><a href="ninety.html">90+ Club</a><a href="video.html" aria-current="page">Video</a><a href="producers.html">Producers</a><a href="industry.html">Industry</a></nav>
   <a class="wordmark" href="index.html"><img src="logo.svg" alt="Whisky Advocate" width="620" height="212"></a>
-  <div class="tools"><a class="pill fest-pill" href="index.html#whiskyfest">WhiskyFest · Nov 20</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
+  <div class="tools"><a class="pill fest-pill" href="index.html#whiskyfest">WhiskyFest · See you in 2027</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
 </header>
 
 <section class="band" style="padding-top: 28px">
@@ -44,7 +44,7 @@
 <script src="reader-core.js"></script>
 <script src="reader.js"></script>
 <script>
-WA.ready(function () { fetch("videos.json").then(function (r) { return r.json(); }).then(function (V) {
+WA.ready(function () { Promise.all([fetch("videos.json").then(function (r) { return r.json(); }), fetch("/api/wa/collections").then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })]).then(function (parts) { var V = (Array.isArray(parts[1].videos) ? parts[1].videos : []).concat(parts[0]);
   var state = { k: "", limit: 12 };
   function card(v, big) { var who = v.href ? '<a class="who" href="' + v.href + '">In the Top 20</a>' : '<a class="who" href="' + WA.storyHref(v) + '">Read the story</a>'; return '<article class="video-card" data-embed="' + v.embed + '"><button type="button" class="frame" aria-label="Play ' + v.title.replace(/"/g, "") + '"><img src="' + v.poster + '" alt="" loading="lazy" onerror="this.src=\'' + (v.hero || "img/dusk.jpg") + '\'"><span class="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button><div class="body"><span class="tag">' + WA.SECTION[v.sec] + " · " + WA.when(v.d) + '</span><h3>' + v.title + '</h3>' + who + '</div></article>'; }
   function rows() { return V.filter(function (v) { return !state.k || v.sec === state.k; }); }

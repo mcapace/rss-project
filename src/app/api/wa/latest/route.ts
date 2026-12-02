@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { deliveryEnabled } from "@/lib/cms/runtime-config";
-import { liveStories } from "@/lib/wa/live-stories";
+import { liveRatings, liveStories } from "@/lib/wa/live-stories";
 
 export const runtime = "nodejs";
 export const maxDuration = 15;
@@ -18,9 +18,10 @@ export function OPTIONS() { return new NextResponse(null, { status: 204, headers
  * shows within about a minute.
  */
 export async function GET() {
-  if (!deliveryEnabled()) return NextResponse.json({ stories: [], removed: [], removedRatings: [], sponsored: [] }, { headers: { ...CORS, "Cache-Control": "public, s-maxage=60" } });
+  if (!deliveryEnabled()) return NextResponse.json({ stories: [], removed: [], removedRatings: [], ratings: [], sponsored: [] }, { headers: { ...CORS, "Cache-Control": "public, s-maxage=60" } });
   try {
-    return NextResponse.json(await liveStories(), { headers: { ...CORS, "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
+    const [list, ratings] = await Promise.all([liveStories(), liveRatings().catch(() => [])]);
+    return NextResponse.json({ ...list, ratings }, { headers: { ...CORS, "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
   } catch (error) {
     console.error("[wa/latest]", error instanceof Error ? error.message : error);
     return NextResponse.json({ stories: [], removed: [], removedRatings: [], sponsored: [] }, { status: 502, headers: { ...CORS, "Cache-Control": "no-store" } });

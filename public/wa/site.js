@@ -196,7 +196,7 @@
   var LIVE_URL = (location.hostname === "localhost" || /claude\.ai|claudeusercontent/.test(location.hostname) || location.protocol === "file:") ? "https://rss-project-ten.vercel.app/api/wa/latest" : "/api/wa/latest";
   var LIVE = null;
   function live() {
-    if (!LIVE) LIVE = fetch(LIVE_URL, { signal: AbortSignal.timeout(8000) }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { d = d && Array.isArray(d.stories) ? d : { stories: [], removed: [], removedRatings: [], sponsored: [] }; if (!Array.isArray(d.removed)) d.removed = []; if (!Array.isArray(d.removedRatings)) d.removedRatings = []; return d; });
+    if (!LIVE) LIVE = fetch(LIVE_URL, { signal: AbortSignal.timeout(8000) }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { d = d && Array.isArray(d.stories) ? d : { stories: [], removed: [], removedRatings: [], ratings: [], sponsored: [] }; if (!Array.isArray(d.removed)) d.removed = []; if (!Array.isArray(d.removedRatings)) d.removedRatings = []; if (!Array.isArray(d.ratings)) d.ratings = []; return d; });
     return LIVE;
   }
   function mergeLive(list, fresh) {
@@ -227,9 +227,9 @@
   function storyCard(st, cls) { return '<a class="story ' + cls + (st.hero ? " has-img" : "") + '" href="' + storyHref(st) + '">' + (st.hero ? '<img src="' + st.hero + '" alt="" loading="lazy">' : "") + '<span class="tag">' + SECTION[st.sec] + '</span><h3>' + st.title + "</h3><p>" + (st.dek || "") + "</p></a>"; }
   window.WA.editorialCard = function (st, reason) {
     var esc = window.WAReader.escape;
-    return '<article class="editorial-card"><a class="editorial-image" href="' + esc(storyHref(st)) + '" tabindex="-1" aria-hidden="true">' + (st.hero ? '<img src="' + esc(st.hero) + '" alt="" loading="lazy">' : '<span>Whisky Advocate</span>') + '</a><div class="editorial-copy"><span class="mono">' + esc(reason || SECTION[st.sec] || 'Story') + '</span><h3><a href="' + esc(storyHref(st)) + '">' + st.title + '</a></h3>' + (st.dek ? '<p>' + st.dek + '</p>' : '') + '<span class="editorial-meta">' + esc(when(st.d)) + (st.min ? ' · ' + st.min + ' min read' : '') + '</span></div></article>';
+    return '<article class="editorial-card"><a class="editorial-image" href="' + esc(storyHref(st)) + '" tabindex="-1" aria-hidden="true">' + (st.hero ? '<img src="' + esc(st.hero) + '" alt="" loading="lazy">' : '<span>Whisky Advocate</span>') + '</a><div class="editorial-copy"><span class="mono">' + esc(reason || SECTION[st.sec] || 'Story') + '</span><h3><a href="' + esc(storyHref(st)) + '">' + st.title + '</a></h3>' + (st.dek ? '<p>' + esc(st.dek).replace(/&lt;em&gt;/g, "<em>").replace(/&lt;\/em&gt;/g, "</em>").replace(/\*([^*]+)\*/g, "<em>$1</em>") + '</p>' : '') + '<span class="editorial-meta">' + esc(when(st.d)) + (st.min ? ' · ' + st.min + ' min read' : '') + '</span></div></article>';
   };
-  window.WA.stories = stories; window.WA.storyBySlug = storyBySlug; window.WA.storiesAll = function (cb) { stories(cb, { all: true }); }; window.WA.article = article; window.WA.glossary = glossary; window.WA.SECTION_HREF = SECTION_HREF; window.WA.when = when; window.WA.SECTION = SECTION; window.WA.initials = initials; window.WA.storyHref = storyHref; window.WA.storyRow = storyRow; window.WA.storyCard = storyCard;
+  window.WA.stories = stories; window.WA.storyBySlug = storyBySlug; window.WA.storiesAll = function (cb) { stories(cb, { all: true }); }; window.WA.article = article; window.WA.glossary = glossary; window.WA.SECTION_HREF = SECTION_HREF; window.WA.when = when; window.WA.SECTION = SECTION; window.WA.initials = initials; window.WA.storyHref = storyHref; window.WA.storyRow = storyRow; window.WA.storyCard = storyCard; window.WA.archive = archive;
 
 
   /* The whole ratings archive (every published rating, names and numbers) and the notes, sharded by slug, on demand. */
@@ -237,11 +237,22 @@
   function archive(cb) {
     if (ARCHIVE) return cb(ARCHIVE);
     Promise.all([json("ratings.json"), new Promise(ratingsGone)]).then(function (x) {
-      var d = x[0], at = d.cols.indexOf("slug"), gone = x[1];
+      var d = x[0], gone = x[1], at = d.cols.indexOf("slug");
       ARCHIVE = d.rows.filter(function (row) { var k = String(row[at]).toLowerCase(); return !gone[k] && !LATE_GONE[k]; }).map(function (row) { var o = {}; d.cols.forEach(function (c, i) { o[c] = typeof row[i] === "string" && row[i].indexOf("&") >= 0 ? unentText(row[i]) : row[i]; }); o.t = ""; return o; });
+      function takeRatings(fresh) {
+        var drop = slugSet(fresh && fresh.removedRatings);
+        ((fresh && fresh.ratings) || []).forEach(function (row) {
+          if (!row || !row.slug || drop[row.slug.toLowerCase()] || LATE_GONE[row.slug.toLowerCase()]) return;
+          var i = -1; for (var n = 0; n < ARCHIVE.length; n++) if (String(ARCHIVE[n].slug).toLowerCase() === row.slug.toLowerCase()) { i = n; break; }
+          if (i >= 0) ARCHIVE[i] = row; else ARCHIVE.unshift(row);
+        });
+        var next = {}; ARCHIVE.forEach(function (r) { next[r.slug.toLowerCase()] = r; }); ARCHIVE.bySlug = next;
+      }
       ARCHIVE.words = d.words || []; window.WA.WORDS = ARCHIVE.words;
       var bySlug = {}; ARCHIVE.forEach(function (r) { bySlug[r.slug.toLowerCase()] = r; });
-      ARCHIVE.bySlug = bySlug; DATA = ARCHIVE; cb(ARCHIVE);
+      ARCHIVE.bySlug = bySlug; DATA = ARCHIVE;
+      live().then(takeRatings);
+      cb(ARCHIVE);
     }).catch(dataError);
   }
   function shardOf(slug) { var h = 0; for (var i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0; return String(h % 64).padStart(2, "0"); }
@@ -263,7 +274,7 @@
   function find(data, slug) { if (!slug) return null; if (data.bySlug && data.bySlug[slug.toLowerCase()]) return data.bySlug[slug.toLowerCase()]; var l = slug.toLowerCase(); for (var i = 0; i < data.length; i++) if (data[i].slug && data[i].slug.toLowerCase() === l) return data[i]; var n = /^\d+$/.test(slug) ? Number(slug) : NaN; return isNaN(n) ? null : data[n] || null; }
   var COCKTAILS = null, TOP20 = null;
   function cocktails(cb) { if (COCKTAILS) return cb(COCKTAILS); json("cocktails.json").then(function (d) { COCKTAILS = d.filter(WACatalog.validRecipe); cb(COCKTAILS); }).catch(dataError); }
-  function top20(cb) { if (TOP20) return cb(TOP20); json("top20.json").then(function (d) { TOP20 = d; cb(d); }).catch(dataError); }
+  function top20(cb) { if (TOP20) return cb(TOP20); Promise.all([json("top20.json"), fetch("/api/wa/collections").then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })]).then(function (x) { var extra = Array.isArray(x[1].top20) ? x[1].top20 : []; TOP20 = extra.concat(x[0]); cb(TOP20); }).catch(dataError); }
   /* Producers, summarised from the archive: count, best, average, main category, country from the categories. */
   var COUNTRY = { "Single Malt Scotch": "Scotland", "Blended Scotch Whisky": "Scotland", "Blended Malt Scotch Whisky": "Scotland", "Single Grain Scotch": "Scotland", "Blended Grain Scotch": "Scotland", "Bourbon/Tennessee Whiskey": "United States", "Rye Whiskey": "United States", "Single Malt American Whiskey": "United States", "American Whiskey": "United States", "Wheat Whiskey": "United States", "Irish Single Malt": "Ireland", "Blended Irish Whiskey": "Ireland", "Irish Single Pot Still": "Ireland", "Irish": "Ireland", "Irish Grain": "Ireland", "Japanese Whisky": "Japan", "Canadian": "Canada" };
   function producers(data) {
@@ -638,7 +649,7 @@ document.body.appendChild(waAds);
   function link(href, text) { return '<a href="' + href + '"' + (href.toLowerCase() === here ? ' aria-current="page"' : "") + '>' + text + "</a>"; }
   var ov = document.createElement("div"); ov.id = "waMenu"; ov.setAttribute("data-open", "false"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Site menu");
   ov.innerHTML = '<div class="menu-sheet"><div class="menu-head"><a href="index.html"><img src="logo.svg" alt="Whisky Advocate" width="620" height="212"></a><button type="button" class="menu-close" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>'
-    + '<div class="menu-group" data-cols><span class="mono">Read</span>' + [["finder.html", "Ratings"], ["stories.html", "Stories"], ["stories.html#news", "News"], ["stories.html#features", "Features"], ["guides.html", "Guides"], ["cocktails.html", "Cocktails"], ["travel.html", "Travel"], ["top20.html", "Top 20"], ["whisky-bars.html", "Top Whisky Bars"], ["ninety.html", "90+ Club"], ["video.html", "Video"], ["producers.html", "Producers"], ["industry.html", "Industry"]].map(function (l) { return link(l[0], l[1]); }).join("") + "</div>"
+    + '<div class="menu-group" data-cols><span class="mono">Read</span>' + [["finder.html", "Ratings"], ["stories.html", "Stories"], ["stories.html#news", "News"], ["stories.html#features", "Features"], ["guides.html", "Guides"], ["cocktails.html", "Cocktails"], ["travel.html", "Travel"], ["tequila.html", "Tequila"], ["top20.html", "Top 20"], ["magazine.html", "Magazine"], ["whisky-bars.html", "Top Whisky Bars"], ["ninety.html", "90+ Club"], ["video.html", "Video"], ["producers.html", "Producers"], ["industry.html", "Industry"]].map(function (l) { return link(l[0], l[1]); }).join("") + "</div>"
     + '<div class="menu-cols"><div class="menu-group"><span class="mono">Tools</span>' + [["tools.html", "All tools"], ["finder.html", "Ratings search"], ["flavor-map.html", "Flavor map"], ["globe.html", "Distillery globe"], ["shelf.html#palate", "Your palate"], ["index.html#scan", "Shelf scan"], ["cocktails.html", "Cocktail cabinet"], ["water.html", "Water your whisky"], ["guides.html#glossaryBand", "Glossary"], ["retailers.html", "Retailers"]].map(function (l) { return link(l[0], l[1]); }).join("") + "</div>"
     + '<div class="menu-group"><span class="mono">Whisky Advocate</span>' + [["index.html#whiskyfest", "WhiskyFest"], ["app.html", "WhiskyFest app"], ["newsletter.html", "Newsletters"], ["https://store.whiskyadvocate.com/", "Store"], ["about.html", "About"], ["contact.html", "Contact"], ["contact.html#advertise", "Advertise"], ["privacy.html", "Privacy"]].map(function (l) { return link(l[0], l[1]); }).join("") + "</div></div>"
     + '<div class="menu-cta"><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe to the magazine</a><a class="pill" href="newsletter.html">Newsletters</a></div>'

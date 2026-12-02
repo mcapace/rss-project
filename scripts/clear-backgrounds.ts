@@ -2,8 +2,8 @@
 /**
  * Clear the studio background behind bottle photographs.
  *
- * Ratings already live as framed WebP files. This walks every one and removes
- * a white or grey mat that the first pass left inside the frame.
+ * Rating shots are redrawn by bottle-images.ts, not here: clearing a mat from
+ * an already-framed shot also erased white labels and glass highlights.
  *
  * Posts, story heroes and Top 20 use the original files. Product shots
  * (the _300 thumbnails, files named bottle-shot, and Top 20 bottle renders)
@@ -21,13 +21,11 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import sharp from "sharp";
-import { clearMat, matShare, standardShot } from "./bottle-images";
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { standardShot } from "./bottle-images";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "wa");
 const PUBLIC = "https://rss-project-ten.vercel.app/api/wa/cleared/";
-const RATING_PREFIX = "public/bottles/wa/";
 const CLEARED_PREFIX = "public/bottles/wa/cleared/";
 
 function isProductShot(url: string) {
@@ -51,41 +49,6 @@ async function pool<T>(items: T[], limit: number, run: (item: T, index: number) 
     }
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
-}
-
-async function repairRatings(s3: S3Client, bucket: string, apply: boolean, log: (line: string) => void) {
-  const listed: string[] = [];
-  let token: string | undefined;
-  do {
-    const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: RATING_PREFIX, ContinuationToken: token }));
-    for (const item of page.Contents ?? []) {
-      const key = item.Key ?? "";
-      if (key.endsWith(".webp") && !key.includes("/cleared/")) listed.push(key);
-    }
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
-  const summary = { checked: 0, cleared: 0, kept: 0, failures: [] as string[] };
-  await pool(listed, 8, async key => {
-    summary.checked += 1;
-    try {
-      const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-      const buf = Buffer.from(await got.Body!.transformToByteArray());
-      const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-      const before = matShare(data, info.width, info.height);
-      if (before < 0.04) { summary.kept += 1; return; }
-      clearMat(data, info.width, info.height);
-      const after = matShare(data, info.width, info.height);
-      if (before - after < 0.03) { summary.kept += 1; return; }
-      summary.cleared += 1;
-      if (!apply) return;
-      const webp = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).webp({ quality: 84, alphaQuality: 90 }).toBuffer();
-      await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: webp, ContentType: "image/webp", CacheControl: "public, max-age=86400" }));
-    } catch (error) {
-      summary.failures.push(`${key}: ${error instanceof Error ? error.message : "failed"}`);
-    }
-    if (summary.checked % 200 === 0) log(`ratings ${summary.checked}/${listed.length} cleared ${summary.cleared}`);
-  });
-  log(JSON.stringify({ ratings: listed.length, ...summary, failures: summary.failures.slice(0, 20), failure_count: summary.failures.length }));
 }
 
 function collectProductUrls() {
@@ -151,8 +114,6 @@ async function main() {
   if (values.apply && !bucket) throw new Error("Apply needs S3_BUCKET and AWS credentials.");
   const s3 = bucket ? new S3Client({ region: process.env.AWS_REGION || "us-east-1" }) : null;
   log(values.apply ? "apply" : "dry-run");
-  if (s3 && bucket) await repairRatings(s3, bucket, values.apply, log);
-  else log("No S3 credentials, so stored rating shots were not checked.");
   await clearPosts(s3, bucket, values.apply, log);
 }
 

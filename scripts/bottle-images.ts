@@ -51,43 +51,6 @@ export function liftBackground(data: Buffer, width: number, height: number, tole
   return removed / (width * height);
 }
 
-/**
- * A framed product shot often keeps a white or grey rectangle inside the
- * transparent margin, because that rectangle was not the corner colour.
- * Walk out from every clear pixel and remove the light, neutral mat it touches.
- * A label stays when the bottle stands between it and the background.
- */
-export function clearMat(data: Buffer, width: number, height: number): number {
-  const n = width * height;
-  const open = new Uint8Array(n);
-  const stack: number[] = [];
-  for (let p = 0; p < n; p++) {
-    if (data[p * 4 + 3] < 16) { open[p] = 1; stack.push(p); }
-  }
-  if (!stack.length) return 0;
-  const mat = (i: number) => {
-    const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
-    if (a < 16) return false;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    return min >= 198 && max - min <= 22;
-  };
-  let removed = 0;
-  while (stack.length) {
-    const p = stack.pop() as number;
-    const x = p % width, y = (p - x) / width;
-    const next = [x > 0 ? p - 1 : -1, x < width - 1 ? p + 1 : -1, y > 0 ? p - width : -1, y < height - 1 ? p + width : -1];
-    for (const q of next) {
-      if (q < 0 || open[q]) continue;
-      if (!mat(q * 4)) continue;
-      open[q] = 1;
-      data[q * 4 + 3] = 0;
-      removed++;
-      stack.push(q);
-    }
-  }
-  return removed / n;
-}
-
 /** Share of the frame that is an opaque near-white or light-grey pixel. */
 export function matShare(data: Buffer, width: number, height: number): number {
   const n = width * height;
@@ -101,20 +64,76 @@ export function matShare(data: Buffer, width: number, height: number): number {
   return mat / n;
 }
 
+/** The bounding box of the visible pixels, or null when there are none. */
+export function opaqueBox(data: Buffer, width: number, height: number) {
+  let x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (data[(y * width + x) * 4 + 3] < 16) continue;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+}
+
+/**
+ * A cut-out that still has a white or grey rectangle behind the bottle: nearly the whole edge of the visible area is
+ * light and neutral. A bottle that was cut out cleanly touches that edge only at its cap, base and shoulders.
+ */
+export function framedByMat(data: Buffer, width: number, box: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  let total = 0, light = 0;
+  const check = (x: number, y: number) => {
+    const i = (y * width + x) * 4; total++;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    if (data[i + 3] >= 16 && Math.min(r, g, b) >= 198 && Math.max(r, g, b) - Math.min(r, g, b) <= 22) light++;
+  };
+  for (let x = box.x0; x <= box.x1; x++) { check(x, box.y0); check(x, box.y1); }
+  for (let y = box.y0 + 1; y < box.y1; y++) { check(box.x0, y); check(box.x1, y); }
+  return total > 0 && light / total >= 0.8;
+}
+
+/** Bump when the treatment changes, so the next run redraws every stored shot. */
+export const SHOT_VERSION = 2;
+
+/**
+ * The standard shot. A photograph on a flat sweep has the sweep lifted. A cut-out (a transparent PNG) is kept as it
+ * is, unless a light rectangle was left behind the bottle, which is lifted the same way inside that rectangle. Light
+ * pixels inside the bottle (glass highlights, a white label) are never touched, because the lift only spreads in from
+ * the edge over the background colour.
+ */
 export async function standardShot(bytes: Buffer): Promise<{ webp: Buffer; lifted: number; before: number; after: number }> {
   const base = sharp(bytes, { failOn: "none" }).rotate().ensureAlpha();
   const { data, info } = await base.raw().toBuffer({ resolveWithObject: true });
-  const before = matShare(data, info.width, info.height);
-  const corner = (x: number, y: number) => data[(y * info.width + x) * 4 + 3] > 16;
-  const cornersOpaque = [corner(0, 0), corner(info.width - 1, 0), corner(0, info.height - 1), corner(info.width - 1, info.height - 1)].filter(Boolean).length >= 3;
-  const lifted = cornersOpaque ? liftBackground(data, info.width, info.height) : 0;
-  clearMat(data, info.width, info.height);
-  const after = matShare(data, info.width, info.height);
-  const cut = sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).trim({ threshold: 8 });
-  const fitted = await cut.resize({ width: FRAME.w - FRAME.pad * 2, height: FRAME.h - FRAME.pad * 2, fit: "inside", withoutEnlargement: false }).png().toBuffer();
+  const { width, height } = info;
+  const before = matShare(data, width, height);
+  const corner = (x: number, y: number) => data[(y * width + x) * 4 + 3] > 16;
+  const cornersOpaque = [corner(0, 0), corner(width - 1, 0), corner(0, height - 1), corner(width - 1, height - 1)].filter(Boolean).length >= 3;
+  let lifted = 0;
+  if (cornersOpaque) lifted = liftBackground(data, width, height, 36);
+  else {
+    const box = opaqueBox(data, width, height);
+    if (box && framedByMat(data, width, box)) {
+      const w = box.x1 - box.x0 + 1, h = box.y1 - box.y0 + 1;
+      const region = Buffer.alloc(w * h * 4);
+      for (let y = 0; y < h; y++) data.copy(region, y * w * 4, ((box.y0 + y) * width + box.x0) * 4, ((box.y0 + y) * width + box.x0 + w) * 4);
+      lifted = liftBackground(region, w, h, 36) * (w * h) / (width * height);
+      for (let y = 0; y < h; y++) region.copy(data, ((box.y0 + y) * width + box.x0) * 4, y * w * 4, (y + 1) * w * 4);
+    }
+  }
+  const after = matShare(data, width, height);
+  const cut = await sharp(data, { raw: { width, height, channels: 4 } }).trim({ threshold: 8 }).png().toBuffer({ resolveWithObject: true });
+  const target = { width: FRAME.w - FRAME.pad * 2, height: FRAME.h - FRAME.pad * 2 };
+  const scale = Math.min(target.width / cut.info.width, target.height / cut.info.height);
+  let fit = sharp(cut.data).resize({ ...target, fit: "inside", kernel: "lanczos3" });
+  if (scale > 1.25) fit = fit.sharpen({ sigma: 0.6 }); // a small thumbnail drawn larger: put back a little edge
+  const fitted = await fit.png().toBuffer();
   const webp = await sharp({ create: { width: FRAME.w, height: FRAME.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite([{ input: fitted, gravity: "centre" }]).webp({ quality: 84, alphaQuality: 90 }).toBuffer();
+    .composite([{ input: fitted, gravity: "centre" }]).webp({ quality: 88, alphaQuality: 100, smartSubsample: true }).toBuffer();
   return { webp, lifted, before, after };
+}
+
+/** WordPress sizes ("name-300x300.jpg") point back at a larger original: try that first. */
+export function sourceCandidates(url: string): string[] {
+  const larger = url.replace(/-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))$/i, "$1");
+  return larger !== url ? [larger, url] : [url];
 }
 
 /** The legacy site drops connections under load: three tries, a pause between them, a browser's user agent. */
@@ -148,7 +167,7 @@ export async function runBottleImages(args: string[], log: (line: string) => voi
     if ((page.data ?? []).length < 1000) break;
   }
   const manifestKey = `public/bottles/${brand}/manifest.json`;
-  let manifest: Record<string, { key: string; lifted: number; source: string }> = {};
+  let manifest: Record<string, { key: string; lifted: number; source: string; version?: number }> = {};
   if (s3 && bucket) { try { const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: manifestKey })); manifest = JSON.parse(await got.Body!.transformToString()) as typeof manifest; } catch { manifest = {}; } }
   const summary = { mode: values.apply ? "apply" : "dry-run", brand, documents: 0, processed: 0, lifted: 0, skipped: 0, failures: [] as string[] };
   for (const row of data as { document_id: string; cms_documents: { slug: string | null; metadata: Record<string, unknown> } | { slug: string | null; metadata: Record<string, unknown> }[] }[]) {
@@ -157,16 +176,18 @@ export async function runBottleImages(args: string[], log: (line: string) => voi
     const legacy = (doc?.metadata?.legacy_media ?? {}) as { thumb_file?: string };
     const raw = typeof legacy.thumb_file === "string" ? legacy.thumb_file : "";
     if (!raw || !doc?.slug) continue;
-    if (manifest[doc.slug] && manifest[doc.slug].source === raw) { summary.skipped += 1; continue; }
+    if (manifest[doc.slug] && manifest[doc.slug].source === raw && manifest[doc.slug].version === SHOT_VERSION) { summary.skipped += 1; continue; }
     summary.documents += 1;
     if (!s3 || !bucket) continue;
     try {
       const url = raw.startsWith("http") ? raw : new URL(raw, LEGACY_BASE[brand]).toString();
-      const bytes = await fetchWithRetries(url);
+      const [first, ...rest] = sourceCandidates(url);
+      let bytes: Buffer;
+      try { bytes = await fetchWithRetries(first, rest.length ? 1 : 3); } catch (error) { if (!rest.length) throw error; bytes = await fetchWithRetries(rest[0]); }
       const { webp, lifted } = await standardShot(bytes);
       const key = `public/bottles/${brand}/${doc.slug}.webp`;
-      await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: webp, ContentType: "image/webp", CacheControl: "public, max-age=31536000, immutable" }));
-      manifest[doc.slug] = { key, lifted: Math.round(lifted * 100) / 100, source: raw };
+      await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: webp, ContentType: "image/webp", CacheControl: "public, max-age=86400" }));
+      manifest[doc.slug] = { key, lifted: Math.round(lifted * 100) / 100, source: raw, version: SHOT_VERSION };
       summary.processed += 1; if (lifted > 0.05) summary.lifted += 1;
       if (summary.processed % 100 === 0) await s3.send(new PutObjectCommand({ Bucket: bucket, Key: manifestKey, Body: JSON.stringify(manifest), ContentType: "application/json", CacheControl: "no-cache" }));
     } catch (failure) { summary.failures.push(`${doc.slug}: ${failure instanceof Error ? failure.message : "failed"}`); }

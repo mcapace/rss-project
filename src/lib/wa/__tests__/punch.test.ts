@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abvFromTitle, canonicalStyle, isAgaveStyle, mergeLiveRatings, parseIssueName, parseReviewCsv, ratingArchiveRow, reviewsFromText } from "../punch";
+import { abvFromTitle, csvEscape, canonicalStyle, isAgaveStyle, mergeLiveRatings, parseIssueName, parseReviewCsv, ratingArchiveRow, reviewsFromText } from "../punch";
 
 describe("review fields", () => {
   it("reads ABV from a title and from proof", () => {
@@ -22,6 +22,9 @@ describe("review fields", () => {
   it("sorts a print issue by year and season", () => {
     expect(parseIssueName("Fall 2026")).toMatchObject({ season: "Fall", year: 2026 });
     expect(parseIssueName("Winter 2027").sort).toBeGreaterThan(parseIssueName("Fall 2026").sort);
+    // The Winter issue is the December issue: it follows that year's Fall issue.
+    expect(parseIssueName("Winter 2026").sort).toBeGreaterThan(parseIssueName("Fall 2026").sort);
+    expect(parseIssueName("Spring 2026").sort).toBeLessThan(parseIssueName("Summer 2026").sort);
   });
 
   it("builds a finder row and merges a newer copy of the same bottle", () => {
@@ -35,6 +38,27 @@ describe("review fields", () => {
     const parsed = parseReviewCsv("title,abv,score,style,note\nArdbeg 10,46,94,Single Malt Scotch,Peat\n,50,90,Rye,Missing\n");
     expect(parsed.rows[0]).toMatchObject({ title: "Ardbeg 10", abv: 46, score: 94, style: "Single Malt Scotch" });
     expect(parsed.errors[0]).toMatch(/Row 3/);
+  });
+
+  it("keeps a quoted tasting note with a line break as one review, and an empty cell as not given", () => {
+    const parsed = parseReviewCsv('title,abv,score,price,note\r\n"Ardbeg 10 year old, 46%",,,,"Peat smoke,\nthen lemon"\r\nOban 14,43,,$95,Honey\r\n');
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[0]).toMatchObject({ title: "Ardbeg 10 year old, 46%", abv: 46, score: null, price: null, note: "Peat smoke,\nthen lemon", line: 2 });
+    expect(parsed.rows[1]).toMatchObject({ title: "Oban 14", abv: 43, score: null, price: 95, line: 4 });
+  });
+
+  it("names rows whose numbers cannot be right instead of importing them", () => {
+    const parsed = parseReviewCsv("title,score,abv\nGood,91,46\nBad score,910,46\nBad abv,90,strong\n");
+    expect(parsed.rows.map(row => row.title)).toEqual(["Good"]);
+    expect(parsed.errors).toEqual(['Row 3 (Bad score): check the score "910".', 'Row 4 (Bad abv): check the ABV "strong".']);
+  });
+
+  it("keeps spreadsheet formulas from running in an export", () => {
+    expect(csvEscape("=HYPERLINK(\"http://x\")")).toBe(`"'=HYPERLINK(""http://x"")"`);
+    expect(csvEscape("-5")).toBe("-5");
+    expect(csvEscape(-5)).toBe("-5");
+    expect(csvEscape("Ardbeg, 10")).toBe('"Ardbeg, 10"');
   });
 
   it("finds a review in Buying Guide text", () => {

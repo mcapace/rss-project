@@ -40,14 +40,15 @@ export function abvFromTitle(title: string): number | null {
   return null;
 }
 
-const SEASONS = ["Winter", "Spring", "Summer", "Fall"];
+/** In publishing order: the Winter issue is the December issue of its year. */
+const SEASONS = ["Spring", "Summer", "Fall", "Winter"];
 
-/** "Fall 2026" becomes a season, a year, and a sort key. */
+/** "Fall 2026" becomes a season, a year, and a sort key (the database's cms_magazine_issue_sort_key). */
 export function parseIssueName(name: string): { season: string | null; year: number | null; sort: number } {
   const year = /(\d{4})/.exec(name);
   const season = SEASONS.find(item => name.toLowerCase().includes(item.toLowerCase())) ?? null;
   const y = year ? Number(year[1]) : null;
-  const seasonAt = season ? SEASONS.indexOf(season) : 0;
+  const seasonAt = season ? SEASONS.indexOf(season) + 1 : 0;
   return { season, year: y, sort: (y ?? 0) * 10 + seasonAt };
 }
 
@@ -80,43 +81,72 @@ export type ReviewCsvRow = {
   taster: string; note: string; producer: string; line: number;
 };
 
-/** A Buying Guide spreadsheet: a header row, then one review per line. */
+/** Most rows one spreadsheet import takes; larger guides go in more than one paste. */
+export const REVIEW_CSV_MAX_ROWS = 500;
+
+/**
+ * A Buying Guide spreadsheet: a header row, then one review per row. Quoted cells may hold commas and line breaks
+ * (tasting notes often do). An empty cell is "not given", never 0; ABV falls back to the title ("…, 46%"). Rows that
+ * cannot be used are named in errors and left out.
+ */
 export function parseReviewCsv(text: string): { rows: ReviewCsvRow[]; errors: string[] } {
-  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(line => line.trim());
+  const records = csvRecords(text.replace(/^\uFEFF/, ""));
   const errors: string[] = [];
-  if (!lines.length) return { rows: [], errors: ["The file is empty."] };
-  const header = splitCsv(lines[0]).map(cell => cell.trim().toLowerCase());
-  const at = (name: string) => header.indexOf(name);
-  const titleAt = at("title") >= 0 ? at("title") : at("name");
+  const nonEmpty = records.filter(record => record.cells.some(cell => cell.trim()));
+  if (!nonEmpty.length) return { rows: [], errors: ["The file is empty."] };
+  const header = nonEmpty[0].cells.map(cell => cell.trim().toLowerCase());
+  const at = (...names: string[]) => { for (const name of names) { const index = header.indexOf(name); if (index >= 0) return index; } return -1; };
+  const titleAt = at("title", "name");
   if (titleAt < 0) return { rows: [], errors: ["The first row needs a title column."] };
   const rows: ReviewCsvRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cells = splitCsv(lines[i]);
-    const title = (cells[titleAt] || "").trim();
-    if (!title) { errors.push(`Row ${i + 1} has no title.`); continue; }
-    const num = (name: string) => { const n = at(name); const raw = n >= 0 ? cells[n] : ""; const value = Number(String(raw).replace(/[$,]/g, "")); return Number.isFinite(value) ? value : null; };
-    const textAt = (name: string) => { const n = at(name); return n >= 0 ? (cells[n] || "").trim() : ""; };
-    const abv = num("abv") ?? abvFromTitle(title);
+  for (const record of nonEmpty.slice(1)) {
+    const cells = record.cells;
+    const line = record.line;
+    const textAt = (...names: string[]) => { const index = at(...names); return index >= 0 ? (cells[index] || "").trim() : ""; };
+    const title = collapseStyle(cells[titleAt] || "");
+    if (!title) { errors.push(`Row ${line} has no title.`); continue; }
+    if (rows.length >= REVIEW_CSV_MAX_ROWS) { errors.push(`Only the first ${REVIEW_CSV_MAX_ROWS} reviews are read at once; import the rest separately.`); break; }
+    const problems: string[] = [];
+    const num = (label: string, min: number, max: number, ...names: string[]) => {
+      const raw = textAt(...names).replace(/[$,%\s]/g, "");
+      if (!raw) return null;
+      const value = Number(raw);
+      if (!Number.isFinite(value) || value < min || value > max) { problems.push(`${label} "${textAt(...names)}"`); return null; }
+      return value;
+    };
+    const score = num("score", 50, 100, "score", "rating", "points");
+    const abv = num("ABV", 1, 95, "abv", "abv %", "strength") ?? abvFromTitle(title);
+    const price = num("price", 0, 1_000_000, "price");
+    if (problems.length) { errors.push(`Row ${line} (${title}): check the ${problems.join(" and ")}.`); continue; }
     rows.push({
-      title, abv, price: num("price"), score: num("score"), style: collapseStyle(textAt("style") || textAt("category")),
-      taster: textAt("taster") || textAt("reviewer"), note: textAt("note") || textAt("tasting note"),
-      producer: textAt("producer") || textAt("brand"), line: i + 1,
+      title, abv, price, score, style: collapseStyle(textAt("style", "category")),
+      taster: textAt("taster", "reviewer"), note: textAt("note", "tasting note", "notes"),
+      producer: textAt("producer", "brand", "distillery"), line,
     });
   }
   return { rows, errors };
 }
 
-function splitCsv(line: string): string[] {
-  const cells: string[] = [];
-  let current = "", quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"') { if (quoted && line[i + 1] === '"') { current += '"'; i++; } else quoted = !quoted; }
-    else if (char === "," && !quoted) { cells.push(current); current = ""; }
-    else current += char;
+/** RFC 4180 records with the spreadsheet row number each starts on. */
+function csvRecords(text: string): { cells: string[]; line: number }[] {
+  const records: { cells: string[]; line: number }[] = [];
+  let cells: string[] = [], current = "", quoted = false, line = 1, start = 1;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') { current += '"'; i++; }
+      else if (char === '"') quoted = false;
+      else { if (char === "\n") line++; current += char; }
+    } else if (char === '"') quoted = true;
+    else if (char === ",") { cells.push(current); current = ""; }
+    else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[i + 1] === "\n") i++;
+      cells.push(current); records.push({ cells, line: start });
+      cells = []; current = ""; line++; start = line;
+    } else current += char;
   }
-  cells.push(current);
-  return cells;
+  if (current || cells.length) { cells.push(current); records.push({ cells, line: start }); }
+  return records;
 }
 
 /** A Buying Guide page reduced to reviews. Used by the print worker and the spreadsheet preview. */
@@ -132,7 +162,12 @@ export function reviewsFromText(text: string): ReviewCsvRow[] {
   return rows;
 }
 
+/**
+ * One spreadsheet cell. Text that a spreadsheet would run as a formula (=, +, -, @ first) gets a leading apostrophe;
+ * numbers stay numbers.
+ */
 export function csvEscape(value: unknown): string {
-  const text = value == null ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = value == null ? "" : String(value);
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

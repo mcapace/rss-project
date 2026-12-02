@@ -4206,3 +4206,14 @@ body.cp-about .cp-plate img { object-position: 40% 50%; }
   .home-t20-fit { border-radius: 18px; }
   .home-t20-fit iframe { height: 560px; }
 }
+
+/* Magazine page: one row per issue, cover beside its blurb and links (magazine.html). */
+.mag-issues { display: grid; gap: clamp(18px, 3vh, 28px); }
+.mag-issue { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: clamp(16px, 3vw, 32px); align-items: start; padding-bottom: clamp(18px, 3vh, 28px); border-bottom: 1px solid var(--rule); }
+.mag-cover { display: block; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--paper-2); }
+.mag-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mag-cover-blank { display: grid; place-items: center; padding: 12px; text-align: center; border: 1px solid var(--rule); font-weight: 500; }
+.mag-copy { display: grid; gap: 8px; }
+.mag-copy p { margin: 0; max-width: 62ch; color: var(--ink-2); }
+.mag-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+@media (max-width: 560px) { .mag-issue { grid-template-columns: 96px minmax(0, 1fr); } }

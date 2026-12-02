@@ -98,6 +98,8 @@ export interface CmsDocument {
   publication_state: CmsPublicationState;
   published_at: string | null;
   issue_uuid: string | null;
+  /** The magazine issue (cms_magazine_issues) the story or review runs in; set through cms_set_document_magazine_issue. */
+  magazine_issue_id?: string | null;
   metadata: CmsJsonObject;
   /** Required for every editor save to prevent lost updates. */
   revision: number;

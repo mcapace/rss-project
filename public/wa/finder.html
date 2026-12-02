@@ -129,7 +129,7 @@ WA.ready(function (recent) { WA.archive(function (data) {
       ['price','score'].forEach(function (k) { if (Number.isFinite(saved[k]) && saved[k] >= 0) state[k] = saved[k]; });
       if (['score','value','price-asc','new','twin'].includes(saved.sort)) state.sort = saved.sort;
       if (typeof saved.since === 'string') state.since = saved.since;
-      if (typeof saved.issue === 'string') state.issue = saved.issue;
+      if (typeof saved.issue === 'string') state.issue = WA.issueName(saved.issue);
       if (typeof saved.q === 'string') state.q = saved.q;
       state.twin = typeof saved.twin === 'string' ? WA.find(data,saved.twin) : null;
       if (saved.region && ['lo','hi','s0','s1'].every(function (k) { return Number.isFinite(saved.region[k]); })) state.region = saved.region;
@@ -158,8 +158,15 @@ WA.ready(function (recent) { WA.archive(function (data) {
   brandChips.addEventListener("click", function (e) { var b = e.target.closest("button[data-brand]"); if (!b) return; var name = b.getAttribute("data-brand"); var i = state.brands.indexOf(name); if (i >= 0) state.brands.splice(i, 1); else state.brands.push(name); state.limit = 12; state.lens = ""; paintBrands(); syncControls(); render(); });
   paintBrands();
   var issueChips = document.getElementById("issueChips");
-  var ISSUES = (function () { var seen = {}; data.forEach(function (r) { if (r.issue) seen[r.issue] = 1; }); return Object.keys(seen).sort().reverse(); })();
-  issueChips.innerHTML = [""].concat(ISSUES).map(function (name) { return '<button type="button" data-issue="' + esc(name) + '">' + esc(name || "Any") + "</button>"; }).join("");
+  /* Issues newest first. The list starts from the reviews on hand and is replaced by the magazine's own list (issues
+     with a live review) when it answers, so the filter names each issue once, in publishing order. */
+  var ISSUES = (function () { var seen = {}; data.forEach(function (r) { var n = WA.issueName(r.issue); if (n) seen[n] = 1; }); return Object.keys(seen).sort(function (a, b) { return WA.issueOrder(b) - WA.issueOrder(a) || (a < b ? 1 : -1); }); })();
+  function paintIssues() { issueChips.innerHTML = [""].concat(ISSUES).map(function (name) { return '<button type="button" data-issue="' + esc(name) + '" aria-pressed="' + String(state.issue === name) + '">' + esc(name || "Any") + "</button>"; }).join(""); }
+  paintIssues();
+  fetch("/api/wa/magazine").then(function (r) { return r.ok ? r.json() : null; }).then(function (body) {
+    var names = ((body && body.issues) || []).filter(function (i) { return i && i.name && i.ratings > 0; }).map(function (i) { return i.name; });
+    if (names.length) { ISSUES = names; paintIssues(); }
+  }).catch(function () {});
   issueChips.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.issue = b.getAttribute("data-issue") || ""; state.limit = 12; state.lens = ""; issueChips.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); syncControls(); render(); });
   document.getElementById("charChips").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; var c = b.getAttribute("data-char"); var i = state.chars.indexOf(c); if (i >= 0) state.chars.splice(i, 1); else state.chars.push(c); state.lens = ""; syncControls(); render(); });
   document.getElementById("priceLadder").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.price = +b.getAttribute("data-price"); state.region = null; state.lens = ""; syncControls(); render(); });
@@ -200,7 +207,7 @@ WA.ready(function (recent) { WA.archive(function (data) {
     var rows = data.filter(function (r) {
       if (state.terms.length && !WA.nameScore(state.terms, r)) return false;
       if (state.since && !(r.d >= state.since)) return false;
-      if (state.issue && r.issue !== state.issue) return false;
+      if (state.issue && WA.issueName(r.issue) !== state.issue) return false;
       if (/tequila|mezcal|añejo|anejo/i.test(r.c) && state.lens === "flavor") return false;
       if (state.words.length && !state.words.every(function (i) { return WA.hasWord(r, i); })) return false;
       if (state.twin && r === state.twin) return false;

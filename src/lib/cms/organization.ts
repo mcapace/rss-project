@@ -122,6 +122,8 @@ const REVIEW_LABELS: Record<string, string> = {
   duplicate_public_url: "Another preserved record shares this public URL. Route ownership needs review.",
   public_url_collision: "Another preserved record shares this public URL. Route ownership needs review.",
   external_channel_import_review: "Content from a separate website channel needs editorial and route review.",
+  review_spreadsheet_import: "Imported from the review spreadsheet. Check the score, ABV and price against the proof.",
+  print_review_extraction: "Read from the Buying Guide pages of the print PDF. Check the title, score and ABV.",
 };
 
 export function reviewReasons(metadata: CmsJsonObject): string[] {

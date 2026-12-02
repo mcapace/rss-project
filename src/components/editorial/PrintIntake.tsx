@@ -6,6 +6,7 @@ import { ArrowUpRight, FileInput, Plus } from "lucide-react";
 import { formatDateTime, relativeTime } from "@/lib/editorial/helpers";
 import type { PrintIssue } from "@/lib/editorial/data";
 import { useEditorial } from "./EditorialProvider";
+import { ReviewSpreadsheet } from "./ReviewSpreadsheet";
 import { useAsync } from "./hooks";
 import { Card, Empty, LinkButton, Notice, PageHeader, Pill, SkeletonRows } from "./ui";
 
@@ -33,14 +34,7 @@ export function PrintIntake() {
       actions={!demo ? <LinkButton href={href("/admin/new")} variant="primary" icon={Plus}>Upload an issue</LinkButton> : undefined}>
       {active && <div style={{ paddingBottom: 12 }}><Notice>An issue is processing. This page refreshes every ten seconds while the worker runs.</Notice></div>}
     </PageHeader>
-    <Card>
-      <h2 className="ed-section-title">Review spreadsheet</h2>
-      <p>When the PDF layout is awkward, paste the Buying Guide as CSV. The first row is the header: title, abv, score, style, price, taster, note, producer. Nothing is created until you confirm the preview.</p>
-      <textarea className="ed-textarea" rows={4} aria-label="Review spreadsheet" id="review-csv" />
-      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-        <button className="ed-button" type="button" onClick={async () => { const csv = (document.getElementById("review-csv") as HTMLTextAreaElement).value; const response = await fetch("/api/cms/reviews/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brand, csv }) }); const body = await response.json(); alert(response.ok ? `${body.rows?.length || 0} reviews, ${body.errors?.length || 0} rows to fix` : (body.error || "Could not read the spreadsheet")); }}>Preview</button>
-      </div>
-    </Card>
+    <div style={{ marginBottom: 16 }}><ReviewSpreadsheet /></div>
     {issues.error && <div style={{ marginBottom: 16 }}><Notice tone="error">{issues.error}</Notice></div>}
     {issues.loading && !issues.data ? <Card><SkeletonRows rows={5} /></Card> : !issues.data?.length ? <Card><Empty icon={FileInput} title="No issues yet" text={demo ? "The demo has no print issues for this publication." : "Upload a production PDF to start. The worker extracts text and images, segments articles, and sends candidates to review."} action={!demo ? <LinkButton href={href("/admin/new")} variant="primary" icon={Plus}>Upload an issue</LinkButton> : undefined} /></Card> : <Card pad={false} className="still">
       <div className="ed-table-wrap">

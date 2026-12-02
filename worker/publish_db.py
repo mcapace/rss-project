@@ -189,11 +189,15 @@ def run(brand, issue_id, issue_uuid, out_root="output", *, sb=None, s3=None, buc
             "source_key": f"review-pdf:{issue_uuid}:{review['title'][:80]}",
             "title": review["title"], "body_html": "<p></p>", "byline": "", "excerpt": "",
             "issue_uuid": issue_uuid, "publication_state": "review",
-            "metadata": {"rating": {"score": review["score"], "abv": review["abv"]}, "review": {"required": True, "reasons": ["extracted from print"]}},
+            "metadata": {"rating": {"score": review["score"], "abv": review["abv"]}, "review": {"required": True, "reasons": ["print_review_extraction"]}},
             "source_payload": {"review": review},
         }
         document["source_hash"] = hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest()
-        sb.rpc("cms_ingest_document", {"p_document": document, "p_actor": "print-worker"}).execute()
+        # One review the database refuses must not fail the issue: its stories are already in review.
+        try:
+            sb.rpc("cms_ingest_document", {"p_document": document, "p_actor": "print-worker"}).execute()
+        except Exception as error:  # noqa: BLE001 - logged and skipped
+            print(f"Skipped review {review['title'][:80]!r}: {error}")
     return result
 
 

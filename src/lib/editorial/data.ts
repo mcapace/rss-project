@@ -64,6 +64,8 @@ export type IssuePublishResult = {
   skipped: { id: string; title: string; reason: string }[];
 };
 
+export type LibraryImportResult = { scanned: number; registered: number; already: number; skipped: number; failures: string[] };
+
 /** The same checks the database applies before a document can go on the website. */
 function assertPublishable(document: CmsDocument) {
   const review = document.metadata.review;
@@ -108,6 +110,10 @@ export interface EditorialData {
   createDocument(input: { brand: CmsBrand; kind: CmsDocumentKind; title: string }): Promise<CmsDocument>;
   history(id: string, signal?: AbortSignal): Promise<HistoryData>;
   media(id: string, signal?: AbortSignal): Promise<MediaItem[]>;
+  /** Store an image on the story and in the media library. */
+  uploadImage(id: string, file: File, expectedRevision: number): Promise<CmsDocument>;
+  /** Record pictures already on recent stories in the media library. */
+  importLibraryImages(brand: CmsBrand): Promise<LibraryImportResult>;
   listIssues(brand: CmsBrand | "all" | null, signal?: AbortSignal): Promise<PrintIssue[]>;
   inventory(brand: CmsBrand, signal?: AbortSignal): Promise<CmsMigrationInventory>;
   /** The Morweb gallery library: galleries with counts, and pages of files with the stories that use them. */
@@ -219,6 +225,19 @@ export function createLiveData(): EditorialData {
     async media(id, signal) {
       const result = await request<{ media: MediaItem[] }>(`/api/cms/documents/${encodeURIComponent(id)}/media`, { signal });
       return result.media;
+    },
+    async uploadImage(id, file, expectedRevision) {
+      const body = new FormData();
+      body.set("file", file);
+      body.set("expected_revision", String(expectedRevision));
+      const result = await request<{ document: CmsDocument }>(`/api/cms/documents/${encodeURIComponent(id)}/image`, { method: "POST", body });
+      emitter.emit();
+      return result.document;
+    },
+    async importLibraryImages(brand) {
+      const result = await request<LibraryImportResult>("/api/cms/media/library/import", jsonInit("POST", { brand }));
+      emitter.emit();
+      return result;
     },
     async listIssues(brand, signal) {
       const result = await request<{ issues: PrintIssue[] }>(`/api/issues${brand ? `?brand=${brand}` : ""}`, { signal });
@@ -482,6 +501,40 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
         });
       }
       return { revisions, sources };
+    },
+    async uploadImage(id, file, expectedRevision) {
+      await latency();
+      const current = find(id);
+      if (current.revision !== expectedRevision) throw new DataError(409, "Another editor saved a newer version. Reload before adding an image.", "revision_conflict");
+      const sha = `${Date.now().toString(16)}${"ab".repeat(40)}`.slice(0, 64);
+      const name = file.name || "upload.jpg";
+      const media = Array.isArray(current.metadata.media) ? [...current.metadata.media] : [];
+      media.push({ s3_key: `cms/legacy/${current.brand}/${sha}.jpg`, sha256: sha, file: name, source_url: `cms://uploads/${sha}`, alt: "", caption: "", credit: "", is_lead: !media.some(item => (item as CmsJsonObject).is_lead === true) });
+      const next: CmsDocument = { ...current, metadata: { ...current.metadata, media }, revision: current.revision + 1, updated_at: now().toISOString() };
+      store = { ...store, documents: store.documents.map(doc => doc.id === id ? next : doc) };
+      DEMO_IMPORTED.push({ gallery_id: "cms-imported", gallery: "New images", id: sha.slice(0, 12), file_name: name, title: name, alt: "", mime: file.type || "image/jpeg", width: null, height: null, bytes: file.size, uploaded_at: next.updated_at, source_url: `cms://uploads/${sha}`, status: "stored", error: null, sha256: sha, thumb: placeholderImage(current.brand, media.length), original: placeholderImage(current.brand, media.length), public_url: placeholderImage(current.brand, media.length), used_in: [{ id, title: current.title, state: current.publication_state }], seo_name: null, seo_title: null, seo_alt: null, seo_description: null, keywords: [], kind: null, brand_name: null, product: null });
+      persist();
+      emitter.emit();
+      return structuredClone(next);
+    },
+    async importLibraryImages(brand) {
+      await latency();
+      let registered = 0, already = 0, skipped = 0;
+      const known = new Set([...DEMO_FILES, ...DEMO_IMPORTED].map(file => file.file_name));
+      for (const document of store.documents.filter(doc => doc.brand === brand)) {
+        const media = Array.isArray(document.metadata.media) ? document.metadata.media : [];
+        if (!media.length) { skipped += 1; continue; }
+        for (const item of media) {
+          const entry = (item && typeof item === "object" ? item : {}) as CmsJsonObject;
+          const name = typeof entry.file === "string" ? entry.file : "";
+          if (!name) { skipped += 1; continue; }
+          if (known.has(name)) { already += 1; continue; }
+          known.add(name);
+          DEMO_IMPORTED.push({ gallery_id: "cms-imported", gallery: "New images", id: `imp-${DEMO_IMPORTED.length}`, file_name: name, title: "", alt: typeof entry.alt === "string" ? entry.alt : "", mime: "image/jpeg", width: null, height: null, bytes: null, uploaded_at: document.updated_at, source_url: typeof entry.source_url === "string" ? entry.source_url : "", status: "stored", error: null, sha256: typeof entry.sha256 === "string" ? entry.sha256 : null, thumb: null, original: null, public_url: null, used_in: [{ id: document.id, title: document.title, state: document.publication_state }], seo_name: null, seo_title: null, seo_alt: null, seo_description: null, keywords: [], kind: null, brand_name: null, product: null });
+          registered += 1;
+        }
+      }
+      return { scanned: store.documents.filter(doc => doc.brand === brand).length, registered, already, skipped, failures: [] };
     },
     async media(id) {
       await latency();
@@ -759,6 +812,7 @@ const DEMO_SOURCE: DemoFile[] = [
   { gallery_id: "20104", gallery: "Cocktails", id: "1901", file_name: "missing-cocktail.mov", title: "", alt: "", mime: "video/quicktime", width: null, height: null, bytes: 310_000, uploaded_at: "2024-03-06 09:21:00", source_url: "https://whiskyadvocate.com/get/files/image/galleries/missing-cocktail.mov", status: "failed", error: "HTTP 404", sha256: null, thumb: null, original: null, public_url: null, used_in: [] },
 ];
 /** Demo web names, in the shape scripts/wa-media-name.ts writes: the bottles named, the rest left for the script. */
+const DEMO_IMPORTED: MediaFile[] = [];
 const DEMO_FILES: MediaFile[] = DEMO_SOURCE.map(file => {
   const kind = /^Sample-(\w+)-bottle/.exec(file.file_name)?.[1];
   const named = kind && file.status === "stored";
@@ -772,13 +826,15 @@ const DEMO_FILES: MediaFile[] = DEMO_SOURCE.map(file => {
   };
 });
 export function demoMediaLibrary(): MediaLibraryOverview {
-  const totals = DEMO_GALLERIES.reduce((t, g) => ({ galleries: t.galleries + 1, files: t.files + g.files, stored: t.stored + g.stored, pending: t.pending + g.pending, failed: t.failed + g.failed, bytes: t.bytes + g.bytes }), { galleries: 0, files: 0, stored: 0, pending: 0, failed: 0, bytes: 0 });
-  return { galleries: DEMO_GALLERIES, totals };
+  const imported = DEMO_IMPORTED.length ? [{ id: "cms-imported", name: "Imported", title: "New images", description: "Pictures added from stories and editor uploads.", created_at: null, files: DEMO_IMPORTED.length, stored: DEMO_IMPORTED.length, pending: 0, failed: 0, bytes: 0, cover: DEMO_IMPORTED[0]?.thumb ?? null }] : [];
+  const galleries = [...imported, ...DEMO_GALLERIES];
+  const totals = galleries.reduce((t, g) => ({ galleries: t.galleries + 1, files: t.files + g.files, stored: t.stored + g.stored, pending: t.pending + g.pending, failed: t.failed + g.failed, bytes: t.bytes + g.bytes }), { galleries: 0, files: 0, stored: 0, pending: 0, failed: 0, bytes: 0 });
+  return { galleries, totals };
 }
 export function demoMediaFiles(options: { gallery?: string | null; q?: string; status?: string; offset?: number; limit?: number }): MediaFilePage {
   const q = (options.q ?? "").toLowerCase();
   const words = (f: MediaFile) => [f.file_name, f.seo_name ?? "", f.seo_title ?? "", f.seo_alt ?? "", f.alt, ...f.keywords].join(" ").toLowerCase().replace(/-/g, " ");
-  const all = DEMO_FILES.filter(f => (!options.gallery || f.gallery_id === options.gallery) && (!q || q.split(/\s+/).every(word => words(f).includes(word))) && (!options.status || f.status === options.status));
+  const all = [...DEMO_IMPORTED, ...DEMO_FILES].filter(f => (!options.gallery || f.gallery_id === options.gallery) && (!q || q.split(/\s+/).every(word => words(f).includes(word))) && (!options.status || f.status === options.status));
   const offset = options.offset ?? 0, limit = options.limit ?? 60;
   return { files: all.slice(offset, offset + limit), total: all.length, offset, limit };
 }

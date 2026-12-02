@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The magazine — Whisky Advocate</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="mast">
+  <nav aria-label="Sections"><a href="finder.html">Ratings</a><a href="stories.html">Stories</a><a href="magazine.html" aria-current="page">Magazine</a><a href="top20.html">Top 20</a></nav>
+  <a class="wordmark" href="index.html"><img src="logo.svg" alt="Whisky Advocate" width="620" height="212"></a>
+</header>
+<main class="band">
+  <div class="chan-head"><h1 class="d1">The magazine</h1><p>Each issue appears here once a review from it is live.</p></div>
+  <div id="issues" class="dense"></div>
+</main>
+<script src="site.js"></script>
+<script>
+WA.ready(function () {
+  fetch("/api/wa/magazine").then(function (r) { return r.json(); }).then(function (body) {
+    var issues = body.issues || [];
+    document.getElementById("issues").innerHTML = issues.length ? issues.map(function (issue) {
+      var ratings = "finder.html?filters=" + encodeURIComponent(JSON.stringify({ issue: issue.name }));
+      return '<article class="editorial-card"><div class="editorial-copy"><span class="mono">' + (issue.ratings || 0) + " ratings</span><h3>" + issue.name + "</h3><p>" + (issue.blurb || "") + '</p><span class="editorial-meta"><a href="' + ratings + '">Ratings</a>' + (issue.digital_url ? ' · <a href="' + issue.digital_url + '">Digital edition</a>' : "") + "</span></div></article>";
+    }).join("") : "<p>Issues show here after their reviews go live.</p>";
+  }).catch(function () { document.getElementById("issues").textContent = "The issue list will appear when the magazine is connected."; });
+});
+</script>
+</body>
+</html>

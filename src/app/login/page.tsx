@@ -17,6 +17,7 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [sent, setSent] = useState("");
   async function login(event: React.FormEvent) {
     event.preventDefault(); setPending(true); setError("");
     try {
@@ -47,7 +48,9 @@ function LoginForm() {
         {error && <div className="ed-notice" data-tone="error" role="alert"><AlertCircle size={15} aria-hidden /><div>{error}</div></div>}
         <button className="ed-button primary" type="submit" disabled={pending} style={{ justifyContent: "center", marginTop: 4 }}>{pending ? "Signing in…" : "Enter workspace"}<ArrowRight size={15} aria-hidden /></button>
       </form>
-      <p style={{ fontSize: 12.5 }}>Need an account or a password reset? Contact your workspace administrator.</p>
+      <p style={{ fontSize: 12.5 }}>Need an account? Contact your workspace administrator.</p>
+      {sent && <p style={{ fontSize: 12.5 }}>{sent}</p>}
+      <button type="button" className="ed-button" disabled={pending || !email} onClick={async () => { setSent(""); const response = await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }); const data = await response.json(); setSent(data.message || "If that email has an account, a reset link is on its way."); }}>Email me a reset link</button>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18 }}>
         <Link className="ed-button" href="/cms?demo=1&brand=wa">Explore the demo<ArrowUpRight size={14} aria-hidden /></Link>
       </div>

@@ -37,6 +37,8 @@ export const WORKFLOW_NAV: NavItem[] = [
 ];
 
 export const PRINT_NAV: NavItem[] = [
+  { href: "/cms/issues", label: "Issues", icon: CalendarDays, match: p => p === "/cms/issues", keywords: "magazine issue winter spring cover buying guide" },
+  { href: "/cms/guide", label: "Editor guide", icon: BookOpen, match: p => p === "/cms/guide", keywords: "help how to publish review issue password" },
   { href: "/cms/print", label: "Print intake", icon: FileInput, match: p => p === "/cms/print" || (p.startsWith("/admin/") && p !== "/admin/new"), keywords: "issues pdf worker extraction inbox" },
   { href: "/admin/new", label: "Upload an issue", icon: Plus, match: p => p === "/admin/new", liveOnly: true, keywords: "new issue upload pdf" },
 ];

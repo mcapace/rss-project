@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowLeft, Check, Clock, Crop, ExternalLink, Eye, EyeOff, FileText, History, ImageIcon, Info, Layers, Palette, PenLine, Radio, RotateCcw, Save, Search, Send, Sparkles, Star, X } from "lucide-react";
+import { Activity, ArrowLeft, Check, Clock, Crop, ExternalLink, Eye, EyeOff, FileText, History, ImageIcon, Info, Layers, Palette, PenLine, Radio, RotateCcw, Save, Search, Send, Sparkles, Star, Upload, X } from "lucide-react";
 import type { CmsDocument, CmsDocumentPatch, CmsDocumentRevision, CmsJsonObject, CmsPublicationState } from "@/lib/cms/types";
 import { CONTENT_TYPE_LABELS, SOURCE_SYSTEM_LABELS, reviewReasons, reviewRequired } from "@/lib/cms/organization";
 import { DataError, type MediaItem } from "@/lib/editorial/data";
@@ -75,6 +75,9 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
   const [tab, setTab] = useState<Tab>(["write", "preview", "history", "sources", "media"].includes(initialTab ?? "") ? (initialTab as Tab) : "write");
   const [cropIndex, setCropIndex] = useState<number | null>(null);
   const [describing, setDescribing] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [mediaToken, setMediaToken] = useState(0);
+  const imageFile = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; conflict?: boolean } | null>(null);
   const [recovered, setRecovered] = useState<Draft | null>(null);
@@ -181,7 +184,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
   }, []);
 
   const history = useAsync(`history:${id}:${document?.revision ?? 0}:${historyToken}`, signal => data.history(id, signal), { enabled: !!document && (tab === "history" || tab === "sources") });
-  const media = useAsync(`media:${id}`, signal => data.media(id, signal), { enabled: !!document });
+  const media = useAsync(`media:${id}:${mediaToken}`, signal => data.media(id, signal), { enabled: !!document });
   const mediaMeta = useMemo(() => (Array.isArray(draft?.metadata.media) ? draft.metadata.media : []) as CmsJsonObject[], [draft]);
   const draftRef = useRef(draft);
   useEffect(() => { draftRef.current = draft; }, [draft]);
@@ -368,6 +371,32 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
 
       {tab === "media" && <div style={{ marginTop: 16 }}>
         {media.loading && !media.data ? <SkeletonRows rows={3} /> : media.error ? <Notice tone="error">{media.error}</Notice> : <div style={{ display: "grid", gap: 12 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>New images are added to this story and to the media library.</p>
+            <input ref={imageFile} type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden onChange={async event => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file || !document) return;
+              setUploading(true);
+              try {
+                const saved = await data.uploadImage(document.id, file, document.revision);
+                setDocument(saved);
+                setDraft(current => {
+                  if (!current) return toDraft(saved);
+                  const previous = (Array.isArray(current.metadata.media) ? current.metadata.media : []) as CmsJsonObject[];
+                  const incoming = (Array.isArray(saved.metadata.media) ? saved.metadata.media : []) as CmsJsonObject[];
+                  const known = new Set(previous.map(item => typeof item.sha256 === "string" ? item.sha256 : ""));
+                  const added = incoming.filter(item => typeof item.sha256 === "string" && !known.has(item.sha256));
+                  return { ...current, metadata: { ...current.metadata, media: [...previous, ...added] } };
+                });
+                setMediaToken(value => value + 1);
+                toast("Image added to the story and the media library.", "success");
+              } catch (failure) {
+                toast(failure instanceof Error ? failure.message : "The image could not be added.", "error");
+              } finally { setUploading(false); }
+            }} />
+            <Button size="sm" icon={Upload} disabled={uploading} onClick={() => imageFile.current?.click()}>{uploading ? "Adding…" : "Add an image"}</Button>
+          </div>
           {mediaMeta.map((item, index) => {
             const preview = media.data?.find(entry => entry.index === index) ?? (null as MediaItem | null);
             const set = (changes: CmsJsonObject) => updateMeta(metadata => ({ ...metadata, media: mediaMeta.map((entry, i) => i === index ? { ...entry, ...changes } : changes.is_lead === true ? { ...entry, is_lead: false } : entry) }));
@@ -389,7 +418,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
                     <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{typeof item.file === "string" ? item.file : `Image ${index + 1}`}{cropCount ? ` · ${cropCount} crop${cropCount === 1 ? "" : "s"}` : ""}</span>
                     <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>Lead image <Switch checked={item.is_lead === true} onChange={next => set({ is_lead: next })} label={`Use image ${index + 1} as the lead`} /></label>
                   </div>
-                  <input className="ed-input" placeholder="Caption" aria-label="Caption" value={typeof item.caption === "string" ? item.caption : ""} onChange={event => set({ caption: event.target.value })} />
+                  <textarea className="ed-textarea" rows={2} placeholder="Caption" aria-label="Caption" value={typeof item.caption === "string" ? item.caption : ""} onChange={event => set({ caption: event.target.value })} />
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                     <input className="ed-input" placeholder="Credit" aria-label="Credit" value={typeof item.credit === "string" ? item.credit : ""} onChange={event => set({ credit: event.target.value })} />
                     <input className="ed-input" placeholder="Alt text" aria-label="Alt text" value={typeof item.alt === "string" ? item.alt : ""} onChange={event => set({ alt: event.target.value })} />
@@ -472,7 +501,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
       <Card pad={false} className="ed-rail-card still">
         <h3>Story <Info size={14} aria-hidden /></h3>
         <Field label="Section" htmlFor="ed-section"><input id="ed-section" className="ed-input" value={sectionOf(draft.metadata)} onChange={event => updateMeta({ section: event.target.value, categories: event.target.value ? [event.target.value] : [] })} placeholder="News, Features, Ratings…" /></Field>
-        <Field label="Summary" htmlFor="ed-excerpt" hint="Shown in lists and feeds."><textarea id="ed-excerpt" className="ed-textarea" rows={3} maxLength={5000} value={draft.excerpt} onChange={event => update({ excerpt: event.target.value })} /></Field>
+        <Field label="Summary" htmlFor="ed-excerpt" hint="Shown in lists and feeds. Use *italics* for a magazine name."><textarea id="ed-excerpt" className="ed-textarea" rows={3} maxLength={5000} value={draft.excerpt} onChange={event => update({ excerpt: event.target.value })} /></Field>
         <Field label="Slug" htmlFor="ed-slug" hint="Lowercase and hyphenated. Existing URLs stay put until a route decision.">
           <div style={{ display: "flex", gap: 6 }}>
             <input id="ed-slug" className="ed-input" value={draft.slug ?? ""} onChange={event => update({ slug: event.target.value })} placeholder="story-slug" />
@@ -509,9 +538,14 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
         <CatalogField type="variety" value={typeof rating.variety === "string" ? rating.variety : ""} onChange={value => updateMeta({ rating: { ...rating, variety: value } })} placeholder="Grape, grain, style or wrapper" />
         <CatalogField type="taster" value={typeof rating.taster === "string" ? rating.taster : typeof rating.reviewer === "string" ? rating.reviewer : ""} onChange={value => updateMeta({ rating: { ...rating, taster: value } })} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <Field label="Category" htmlFor="ed-rating-category"><input id="ed-rating-category" className="ed-input" value={typeof rating.category === "string" ? rating.category : ""} onChange={event => updateMeta({ rating: { ...rating, category: event.target.value } })} placeholder="Bourbon, Cabernet…" /></Field>
-          <Field label="Drink window" htmlFor="ed-rating-window"><input id="ed-rating-window" className="ed-input" value={typeof rating.drink_window === "string" ? rating.drink_window : ""} onChange={event => updateMeta({ rating: { ...rating, drink_window: event.target.value } })} placeholder="Now through 2035" /></Field>
+          <Field label="Style" htmlFor="ed-rating-category"><input id="ed-rating-category" className="ed-input" list="ed-styles" value={typeof rating.category === "string" ? rating.category : ""} onChange={event => updateMeta({ rating: { ...rating, category: event.target.value } })} placeholder="Single Malt Scotch" /></Field>
+          <Field label="ABV" htmlFor="ed-abv"><input id="ed-abv" className="ed-input" type="number" min={0} max={80} step="0.1" value={typeof rating.abv === "number" ? rating.abv : ""} onChange={event => updateMeta({ rating: { ...rating, abv: event.target.value === "" ? null : Number(event.target.value) } })} placeholder="46" /></Field>
         </div>
+        <datalist id="ed-styles">
+          {["Single Malt Scotch", "Blended Scotch Whisky", "Bourbon/Tennessee Whiskey", "Rye Whiskey", "Single Malt American Whiskey", "Irish", "Japanese Whisky", "Canadian", "Tequila Blanco", "Tequila Reposado", "Tequila Añejo", "Tequila Extra Añejo", "Mezcal"].map(style => <option key={style} value={style} />)}
+        </datalist>
+        <Field label="Issue" htmlFor="ed-issue" hint="The print issue, such as Spring 2027. It stays out of the public Issue filter until a review from it is live."><input id="ed-issue" className="ed-input" value={typeof rating.issue === "string" ? rating.issue : ""} onChange={event => updateMeta({ rating: { ...rating, issue: event.target.value } })} placeholder="Spring 2027" /></Field>
+        <Field label="Drink window" htmlFor="ed-rating-window"><input id="ed-rating-window" className="ed-input" value={typeof rating.drink_window === "string" ? rating.drink_window : ""} onChange={event => updateMeta({ rating: { ...rating, drink_window: event.target.value } })} placeholder="Now through 2035" /></Field>
       </Card> : null}
 
       <NewsletterCard key={`newsletter:${document.id}`} document={document} dirty={dirty} />

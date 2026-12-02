@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tequila — Whisky Advocate</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="mast">
+  <nav aria-label="Tequila"><a href="tequila.html" aria-current="page">Tequila</a><a href="stories.html#tag=Tequila">News</a><a href="cocktails.html">Cocktails</a><a href="travel.html">Travel</a><a href="finder.html?filters=%7B%22types%22%3A%5B%22Tequila%20Blanco%22%2C%22Tequila%20Reposado%22%2C%22Tequila%20A%C3%B1ejo%22%2C%22Tequila%20Extra%20A%C3%B1ejo%22%2C%22Mezcal%22%5D%7D">Reviews</a></nav>
+  <a class="wordmark" href="index.html"><img src="logo.svg" alt="Whisky Advocate" width="620" height="212"></a>
+</header>
+<main class="band">
+  <div class="chan-head"><h1 class="d1">Tequila</h1><p>Basics, news, the life around it, reviews, and mezcal.</p></div>
+  <div id="tequila-stories" class="dense"></div>
+  <div id="tequila-ratings" class="dense" style="margin-top:28px"></div>
+</main>
+<script src="site.js"></script>
+<script>
+WA.ready(function () {
+  var agave = /tequila|mezcal|agave/i;
+  WA.stories(function (stories) {
+    var rows = stories.filter(function (story) { return agave.test((story.tags || []).join(" ") + " " + story.title + " " + (story.dek || "")); });
+    document.getElementById("tequila-stories").innerHTML = rows.slice(0, 8).map(function (story) { return WA.storyCard(story); }).join("") || "<p>Tequila stories appear here when they are tagged Tequila or Mezcal.</p>";
+  }, { all: true });
+  WA.archive(function (ratings) {
+    var rows = ratings.filter(function (row) { return agave.test(row.c || ""); });
+    document.getElementById("tequila-ratings").innerHTML = rows.slice(0, 8).map(function (row) { return '<a href="' + WA.BASE + "/" + encodeURIComponent(row.slug) + '"><b>' + row.s + "</b> " + row.n + "</a>"; }).join("<br>") || "";
+  });
+});
+</script>
+</body>
+</html>

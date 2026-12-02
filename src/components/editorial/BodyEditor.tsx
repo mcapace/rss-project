@@ -258,7 +258,10 @@ export function BodyEditor({ html, onChange, readOnly = false, images = [], sear
     const value = field.trim();
     if (panel === "link") {
       if (!value) chain().extendMarkRange("link").unsetLink().run();
-      else if (/^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(value)) chain().extendMarkRange("link").setLink({ href: value }).run();
+      else if (/^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(value)) {
+        const external = /^https?:\/\//i.test(value) && !/whiskyadvocate\.com/i.test(value);
+        chain().extendMarkRange("link").setLink({ href: value, target: external ? "_blank" : null, rel: "noopener noreferrer" }).run();
+      }
       else { setFieldError("Enter an https:// URL, a site path, an email or a telephone link."); return; }
     } else if (panel === "video") {
       if (!embedFor(value)) { setFieldError("Paste a YouTube or Vimeo link."); return; }

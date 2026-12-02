@@ -805,3 +805,15 @@ describe("legacy redirects across hosts", () => {
     expect((await db.query("SELECT * FROM public.cms_resolve_redirect('/old-story-www', 'winespectator.com')")).rows).toHaveLength(0);
   });
 });
+
+describe("magazine issues", () => {
+  it("stays out of the public list until a linked rating is live", async () => {
+    const created = (await db.query<{ result: { id: string } }>("SELECT public.cms_save_magazine_issue('wa', NULL, 'Spring 2027', 'Spring', 2027, NULL, '', 'The spring buying guide', '', '', 'editor@example.test') AS result")).rows[0].result;
+    const rating = await ingest(morweb("Posts:spring-2027-bottle", { kind: "rating", title: "A spring bottle, 46%", body_html: "<p>Citrus and pepper.</p>", publication_state: "draft", published_at: null, metadata: { rating: { score: 91, issue: "Spring 2027", category: "Tequila Blanco", abv: 46 } } }));
+    await db.query("UPDATE public.cms_documents SET magazine_issue_id=$1 WHERE id=$2", [created.id, rating.document_id]);
+    expect((await db.query("SELECT name FROM public.cms_public_magazine_issues('wa') WHERE name='Spring 2027'")).rows).toHaveLength(0);
+    await db.query("SELECT public.cms_publish_document($1::uuid,$2::integer,NULL,'editor@example.test')", [rating.document_id, rating.revision]);
+    expect((await db.query("SELECT name FROM public.cms_public_magazine_issues('wa') WHERE name='Spring 2027'")).rows).toHaveLength(1);
+    expect((await db.query<{ name: string }>("SELECT name FROM public.cms_styles WHERE brand='wa' AND family='agave'")).rows.map(row => row.name)).toContain("Mezcal");
+  });
+});

@@ -16,7 +16,7 @@
 <header class="mast">
   <nav aria-label="Sections"><a href="finder.html" aria-current="page">Ratings</a><a href="stories.html">Stories</a><a href="guides.html">Guides</a><a href="cocktails.html">Cocktails</a><a href="travel.html">Travel</a><a href="top20.html">Top 20</a><a href="ninety.html">90+ Club</a><a href="video.html">Video</a><a href="producers.html">Producers</a><a href="industry.html">Industry</a></nav>
   <a class="wordmark" href="index.html"><img src="logo.svg" alt="Whisky Advocate" width="620" height="212"></a>
-  <div class="tools"><a class="pill fest-pill" href="index.html#whiskyfest">WhiskyFest · Nov 20</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
+  <div class="tools"><a class="pill fest-pill" href="index.html#whiskyfest">WhiskyFest · See you in 2027</a><a class="pill" href="tools.html">Tools</a><a class="pill" href="https://store.whiskyadvocate.com/">Store</a><a class="pill solid" href="https://sub.whiskyadvocate.com/pubs/M5/MAV/WAcom_subscribe_4for22_PC.jsp?cds_page_id=274306&amp;cds_mag_code=MAV">Subscribe</a></div>
 </header>
 
 <section class="hero ratings-hero">
@@ -44,6 +44,7 @@
   <div class="rail-wrap"><div class="rail glass" id="rail" aria-label="Filters">
     <button type="button" class="rail-pill" data-pop="type"><span class="k">Type</span><span class="v" data-v="type">Any</span></button>
     <button type="button" class="rail-pill" data-pop="brand"><span class="k">Brand</span><span class="v" data-v="brand">Any</span></button>
+    <button type="button" class="rail-pill" data-pop="issue"><span class="k">Issue</span><span class="v" data-v="issue">Any</span></button>
     <button type="button" class="rail-pill" data-pop="price"><span class="k">Price</span><span class="v" data-v="price">Any</span></button>
     <button type="button" class="rail-pill" data-pop="since"><span class="k">Rated</span><span class="v" data-v="since">All</span></button>
     <button type="button" class="rail-pill" data-pop="score"><span class="k">Score</span><span class="v" data-v="score">All</span></button>
@@ -54,7 +55,8 @@
     <button type="button" class="rail-pill rail-explore" id="exploreToggle" aria-pressed="false"><span class="k">Explore</span><span class="v">maps</span></button>
     <div class="pop" data-for="type"><h3 class="mono">Type</h3><div class="chips" id="typeChips"></div></div>
     <div class="pop" data-for="brand"><h3 class="mono">Brand</h3><div class="search-line" style="min-height: 44px; padding-left: 14px"><input id="brandQ" type="text" placeholder="Macallan, Buffalo Trace…" aria-label="Find a brand" autocomplete="off"></div><div class="chips brand-list" id="brandChips"></div></div>
-    <div class="pop" data-for="price"><h3 class="mono">Price up to</h3><div class="ladder" id="priceLadder"><button type="button" data-price="40">$40</button><button type="button" data-price="60">$60</button><button type="button" data-price="100">$100</button><button type="button" data-price="200">$200</button><button type="button" data-price="0" aria-pressed="true">Any</button></div></div>
+    <div class="pop" data-for="issue"><h3 class="mono">Issue</h3><div class="chips" id="issueChips"></div></div>
+    <div class="pop" data-for="price"><h3 class="mono">Price up to</h3><div class="ladder" id="priceLadder"><button type="button" data-price="40">$40</button><button type="button" data-price="60">$60</button><button type="button" data-price="100">$100</button><button type="button" data-price="200">$200</button><button type="button" data-price="500">$500</button><button type="button" data-price="1000">$1,000</button><button type="button" data-price="0" aria-pressed="true">Any</button></div></div>
     <div class="pop" data-for="since"><h3 class="mono">Rated</h3><div class="ladder" id="sinceLadder"><button type="button" data-since="2025">2025+</button><button type="button" data-since="2022">2022+</button><button type="button" data-since="2018">2018+</button><button type="button" data-since="" aria-pressed="true">All</button></div></div>
     <div class="pop" data-for="score"><h3 class="mono">Score band</h3><div class="ladder" id="scoreLadder"><button type="button" data-score="0" aria-pressed="true">All</button><button type="button" data-score="88">88+</button><button type="button" data-score="90">90+</button><button type="button" data-score="92">92+</button><button type="button" data-score="94">94+</button></div></div>
     <div class="pop wide" data-for="taste"><h3 class="mono">Taste words</h3><div class="words" id="wordChips"></div></div>
@@ -102,7 +104,7 @@ WA.ready(function (recent) { WA.archive(function (data) {
   var CATS = {}; data.forEach(function (r) { CATS[r.c] = (CATS[r.c] || 0) + 1; });
   var catList = Object.keys(CATS).sort(function (a, b) { return CATS[b] - CATS[a]; }).slice(0, 9);
   var Q0 = new URLSearchParams(location.search).get("q") || ""; if (Q0) { var ai = document.getElementById("askInput"); if (ai) ai.value = Q0; }
-  var state = { terms: WA.nameTerms(Q0), types: [], brands: [], price: 0, score: 0, chars: [], sort: "score", limit: 12, compare: [], lens: "", region: null, since: "", words: [], twin: null };
+  var state = { terms: WA.nameTerms(Q0), types: [], brands: [], price: 0, score: 0, chars: [], sort: "score", limit: 12, compare: [], lens: "", region: null, since: "", words: [], twin: null, issue: "" };
   state.q = Q0;
   var historyReady = false;
   function persist() {
@@ -127,6 +129,7 @@ WA.ready(function (recent) { WA.archive(function (data) {
       ['price','score'].forEach(function (k) { if (Number.isFinite(saved[k]) && saved[k] >= 0) state[k] = saved[k]; });
       if (['score','value','price-asc','new','twin'].includes(saved.sort)) state.sort = saved.sort;
       if (typeof saved.since === 'string') state.since = saved.since;
+      if (typeof saved.issue === 'string') state.issue = saved.issue;
       if (typeof saved.q === 'string') state.q = saved.q;
       state.twin = typeof saved.twin === 'string' ? WA.find(data,saved.twin) : null;
       if (saved.region && ['lo','hi','s0','s1'].every(function (k) { return Number.isFinite(saved.region[k]); })) state.region = saved.region;
@@ -137,7 +140,7 @@ WA.ready(function (recent) { WA.archive(function (data) {
   }
   addEventListener('popstate', function () { historyReady = false; restore(); syncControls(); render(); renderTray(); historyReady = true; });
   var LENSES = { value: { sort: "value", score: 88 }, first: { price: 60, chars: ["light"], sort: "value" }, gift: { price: 100, score: 92 }, peat: { chars: ["smoky"], types: ["Single Malt Scotch"] }, winter: { chars: ["sweet", "rich"] }, cocktail: { types: ["Rye Whiskey"], price: 60 } };
-  function setLens(id) { state.types = []; state.brands = []; state.price = 0; state.score = 0; state.chars = []; state.sort = "score"; state.region = null; state.limit = 12; state.since = ""; state.words = []; state.twin = null; state.terms = []; state.q = ""; document.getElementById("askInput").value = ""; state.lens = id || ""; var bq = document.getElementById("brandQ"); if (bq) bq.value = ""; if (id && LENSES[id]) { var L = LENSES[id]; Object.keys(L).forEach(function (k) { state[k] = Array.isArray(L[k]) ? L[k].slice() : L[k]; }); } }
+  function setLens(id) { state.types = []; state.brands = []; state.price = 0; state.score = 0; state.chars = []; state.sort = "score"; state.region = null; state.limit = 12; state.since = ""; state.issue = ""; state.words = []; state.twin = null; state.terms = []; state.q = ""; document.getElementById("askInput").value = ""; state.lens = id || ""; var bq = document.getElementById("brandQ"); if (bq) bq.value = ""; if (id && LENSES[id]) { var L = LENSES[id]; Object.keys(L).forEach(function (k) { state[k] = Array.isArray(L[k]) ? L[k].slice() : L[k]; }); } }
   document.getElementById("lenses").addEventListener("click", function (e) { var b = e.target.closest(".lens"); if (!b) return; var id = b.getAttribute("data-lens"); setLens(state.lens === id ? "" : id); syncControls(); render(); });
   var typeChips = document.getElementById("typeChips");
   typeChips.innerHTML = catList.map(function (c) { return '<button type="button" data-cat="' + c + '" aria-pressed="false">' + c.replace("/Tennessee Whiskey", "") + "</button>"; }).join("");
@@ -154,6 +157,10 @@ WA.ready(function (recent) { WA.archive(function (data) {
   brandQ.addEventListener("input", paintBrands);
   brandChips.addEventListener("click", function (e) { var b = e.target.closest("button[data-brand]"); if (!b) return; var name = b.getAttribute("data-brand"); var i = state.brands.indexOf(name); if (i >= 0) state.brands.splice(i, 1); else state.brands.push(name); state.limit = 12; state.lens = ""; paintBrands(); syncControls(); render(); });
   paintBrands();
+  var issueChips = document.getElementById("issueChips");
+  var ISSUES = (function () { var seen = {}; data.forEach(function (r) { if (r.issue) seen[r.issue] = 1; }); return Object.keys(seen).sort().reverse(); })();
+  issueChips.innerHTML = [""].concat(ISSUES).map(function (name) { return '<button type="button" data-issue="' + esc(name) + '">' + esc(name || "Any") + "</button>"; }).join("");
+  issueChips.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.issue = b.getAttribute("data-issue") || ""; state.limit = 12; state.lens = ""; issueChips.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); syncControls(); render(); });
   document.getElementById("charChips").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; var c = b.getAttribute("data-char"); var i = state.chars.indexOf(c); if (i >= 0) state.chars.splice(i, 1); else state.chars.push(c); state.lens = ""; syncControls(); render(); });
   document.getElementById("priceLadder").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.price = +b.getAttribute("data-price"); state.region = null; state.lens = ""; syncControls(); render(); });
   var WORDS = WA.WORDS || [], wordChips = document.getElementById("wordChips");
@@ -193,6 +200,8 @@ WA.ready(function (recent) { WA.archive(function (data) {
     var rows = data.filter(function (r) {
       if (state.terms.length && !WA.nameScore(state.terms, r)) return false;
       if (state.since && !(r.d >= state.since)) return false;
+      if (state.issue && r.issue !== state.issue) return false;
+      if (/tequila|mezcal|añejo|anejo/i.test(r.c) && state.lens === "flavor") return false;
       if (state.words.length && !state.words.every(function (i) { return WA.hasWord(r, i); })) return false;
       if (state.twin && r === state.twin) return false;
       if (state.types.length && state.types.indexOf(r.c) < 0) return false;
@@ -261,6 +270,7 @@ WA.ready(function (recent) { WA.archive(function (data) {
     var set = function (k, v) { rail.querySelector('[data-v="' + k + '"]').textContent = v; rail.querySelector('[data-pop="' + k + '"]').setAttribute("data-on", String(v !== "Any" && v !== "All" && v !== "a bottle you love" && !(k === "since" && v === "2025+"))); };
     var t = pressed("typeChips"); set("type", t.length ? (t.length === 1 ? t[0] : t.length + " types") : "Any");
     set("brand", state.brands.length ? (state.brands.length === 1 ? state.brands[0] : state.brands.length + " brands") : "Any");
+    set("issue", state.issue || "Any");
     var p = state.price ? fmt(state.price) : "Any"; set("price", p === "Any" ? "Any" : "up to " + p);
     set("since", pressed("sinceLadder")[0] || "All");
     set("score", state.score ? state.score + "+" : "All");

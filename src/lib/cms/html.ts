@@ -34,6 +34,10 @@ export function sanitizeCmsHtml(html: string): string {
     allowedSchemes: ["https", "http", "mailto", "tel"],
     allowedSchemesByTag: { img: ["https", "http"] },
     allowProtocolRelative: false,
-    transformTags: { a: (tagName, attribs) => ({ tagName, attribs: { ...attribs, rel: "noopener noreferrer" } }) },
+    transformTags: { a: (tagName, attribs) => {
+      const href = attribs.href || "";
+      const external = /^https?:\/\//i.test(href) && !/whiskyadvocate\.com/i.test(href);
+      return { tagName, attribs: { ...attribs, rel: "noopener noreferrer", ...(external || attribs.target === "_blank" ? { target: "_blank" } : {}) } };
+    } },
   });
 }

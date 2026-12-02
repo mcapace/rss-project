@@ -2,11 +2,11 @@
 (function (root) {
   'use strict';
   function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
-  var intent = /^(best|top|great|good|under|below|over|for|a|an|the|with|and|or|of|in|to|me|my|whisky|whiskey|whiskies|bottle|bottles|something|like|rated|points?|pts|dollars?|night|gift|cheap|value|smoky|smoke|peat|peated|peaty|sweet|sherry|sherried|rich|light|bourbon|rye|scotch|irish|japanese|japan|canadian|single|malt|blended|blend|highland|speyside|islay|winter|summer|first|friend|year|years|old|cask|strength|proof|from|that|this|what|which|should|use|worth|price|higher|better|maximum|minimum|up|at|least|someone|who|loves|likes|love|like|manhattan|cocktail|cocktails|drink|drinking|recommend|please)$/;
+  var intent = /^(best|top|great|good|under|below|over|for|a|an|the|with|and|or|of|in|to|me|my|whisky|whiskey|whiskies|bottle|bottles|something|like|rated|points?|pts|dollars?|night|gift|cheap|value|smoky|smoke|peat|peated|peaty|sweet|sherry|sherried|rich|light|bourbon|rye|scotch|irish|japanese|japan|canadian|single|malt|blended|blend|highland|speyside|islay|winter|summer|first|friend|year|years|old|cask|from|that|this|what|which|should|use|worth|price|higher|better|maximum|minimum|up|at|least|someone|who|loves|likes|love|like|manhattan|cocktail|cocktails|drink|drinking|recommend|please)$/;
   var pricePattern = /(?:under|below|less than|up to|max(?:imum)?)\s*\$?\s*(\d+(?:\.\d{1,2})?)/i;
   var scorePattern = /(?:rated\s+)?(\d{2})\s*(?:points?|pts|\+|or higher|or better|and up)/i;
   function nameTerms(q) {
-    return norm(String(q).replace(pricePattern, ' ').replace(/\$\s*\d+(?:\.\d{1,2})?/, ' ').replace(scorePattern, ' ')).split(' ').filter(function (t) { return (/\d/.test(t) || t.length >= 3) && !intent.test(t); });
+    return norm(String(q).replace(/\bhigh proof\b/ig, ' ').replace(/\bcask strength\b/ig, ' ').replace(/\bbarrel proof\b/ig, ' ').replace(pricePattern, ' ').replace(/\$\s*\d+(?:\.\d{1,2})?/, ' ').replace(scorePattern, ' ')).split(' ').filter(function (t) { return (/\d/.test(t) || t.length >= 3) && !intent.test(t); });
   }
   function distance(a, b) {
     if (Math.abs(a.length - b.length) > 2) return 3;
@@ -21,7 +21,7 @@
     }
     return rows[a.length][b.length];
   }
-  function tokens(r) { return r._catalogTokens || (r._catalogTokens = norm(r.n + ' ' + (r.pr || '')).split(' ')); }
+  function tokens(r) { return r._catalogTokens || (r._catalogTokens = norm(r.n + ' ' + (r.pr || '') + ' ' + (r.by || '')).split(' ')); }
   function termScore(t, words) {
     if (words.indexOf(t) >= 0) return 4;
     if (/\d/.test(t)) return 0; // Ages, batch numbers and strength must not become approximate matches.
@@ -35,7 +35,7 @@
   }
   function understand(raw) {
     var q = String(raw || '').replace(/\bpeety\b/ig, 'peaty').replace(/\bsherryed\b/ig, 'sherried');
-    var f = {raw:raw,text:q,terms:nameTerms(q),types:[],price:null,score:null,chars:[]};
+    var f = {raw:raw,text:q,terms:nameTerms(q),types:[],price:null,score:null,chars:[],abv:null};
     function type(key, cats) { f.types.push({key:key,cats:cats}); }
     if (/\bbourbon\b|\btennessee\b|\bwheated\b/i.test(q)) type('Bourbon', ['Bourbon/Tennessee Whiskey','Bourbon/Tennessee']);
     if (/\brye\b|\bmanhattan\b|\bsazerac\b/i.test(q)) type('Rye', ['Rye Whiskey','Rye Malt']);
@@ -46,6 +46,8 @@
     if (/\bjapan(?:ese)?\b|\byamazaki\b|\bhibiki\b|\bnikka\b/i.test(q)) type('Japanese', ['Japanese Whisky','Japanese Single Malt','Japanese Single Grain','Japanese Blended Malt','Japanese Blended Grain','Japanese Rice Whisky','Blended Japanese Whisky']);
     if (/\bcanad(?:ian|a)\b/i.test(q)) type('Canadian', ['Canadian']);
     if (/american single malt/i.test(q)) type('American single malt', ['American Single Malt','Single Malt American Whiskey','American Malt','American Malt Whiskey']);
+    if (/\btequila\b|\bmezcal\b|\bagave\b/i.test(q)) type('Agave', ['Tequila Blanco','Tequila Reposado','Tequila Añejo','Tequila Extra Añejo','Mezcal']);
+    if (/\bhigh proof\b|\bcask strength\b|\bbarrel proof\b/i.test(q)) f.abv = 50;
     var p = q.match(pricePattern) || q.match(/\$\s*(\d+(?:\.\d{1,2})?)/); if (p) f.price = +p[1];
     var s = q.match(scorePattern); if (s) f.score = +s[1];
     if (/smok|peat|islay|lagavulin|ardbeg|laphroaig|bonfire/i.test(q)) f.chars.push('smoky');
@@ -59,7 +61,7 @@
   function apply(f, rows) {
     var terms = f.terms || [], keys = {smoky:'sm',sweet:'sw',rich:'ri',light:'li'};
     var matches = rows.filter(function (r) {
-      return (!terms.length || nameScore(terms, r)) && (!f.types.length || f.types.some(function (t) { return t.cats.indexOf(r.c) >= 0; })) && (!f.price || (r.p > 0 && r.p <= f.price)) && (!f.score || r.s >= f.score);
+      return (!terms.length || nameScore(terms, r)) && (!f.types.length || f.types.some(function (t) { return t.cats.indexOf(r.c) >= 0; })) && (!f.price || (r.p > 0 && r.p <= f.price)) && (!f.score || r.s >= f.score) && (!f.abv || Number(r.a) >= f.abv);
     });
     function rank(r) { return r.s + (f.chars || []).reduce(function (n,c) { return n + Math.min(3, Number(r[keys[c]]) || 0) * 1.5; }, 0); }
     matches.sort(function (a,b) { return nameScore(terms,b) - nameScore(terms,a) || rank(b) - rank(a) || (b.d || '').localeCompare(a.d || '') || (a.p || 1e9) - (b.p || 1e9); });

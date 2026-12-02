@@ -178,6 +178,22 @@ def run(brand, issue_id, issue_uuid, out_root="output", *, sb=None, s3=None, buc
         "p_intake_token": intake_token,
     }).execute().data
     print(f"Prepared {len(documents)} CMS review candidates and {len(media)} source images")
+    try:
+        from reviews import reviews_from_pages
+    except ImportError:
+        from worker.reviews import reviews_from_pages
+    import hashlib, json
+    for review in reviews_from_pages(manifest):
+        document = {
+            "brand": brand, "kind": "rating", "source_system": "print",
+            "source_key": f"review-pdf:{issue_uuid}:{review['title'][:80]}",
+            "title": review["title"], "body_html": "<p></p>", "byline": "", "excerpt": "",
+            "issue_uuid": issue_uuid, "publication_state": "review",
+            "metadata": {"rating": {"score": review["score"], "abv": review["abv"]}, "review": {"required": True, "reasons": ["extracted from print"]}},
+            "source_payload": {"review": review},
+        }
+        document["source_hash"] = hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest()
+        sb.rpc("cms_ingest_document", {"p_document": document, "p_actor": "print-worker"}).execute()
     return result
 
 

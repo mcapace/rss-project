@@ -34,6 +34,7 @@ export function MediaLibrary({ initialGallery, initialQuery, initialFile = null 
   const [status, setStatus] = useState<StatusFilter>("all");
   // Undefined until the editor picks or closes a file; until then a linked file (?file=) opens by itself.
   const [picked, setSelected] = useState<MediaFile | null | undefined>(undefined);
+  const [importing, setImporting] = useState(false);
   const q = useDebounced(query.trim(), 250);
   const browsing = !gallery && !q;
   // The page belongs to the filters it was chosen under; a new gallery, search, status or publication starts at the first page.
@@ -61,7 +62,17 @@ export function MediaLibrary({ initialGallery, initialQuery, initialFile = null 
   }
 
   return <>
-    <PageHeader icon={Images} title="Media" lede="The Morweb gallery library: every gallery and every uploaded file, kept in our S3 bucket, with its web name, alt text and the stories that use it.">
+    <PageHeader icon={Images} title="Media" lede="Every gallery and every uploaded file, kept in our S3 bucket. Pictures added to stories after the Morweb library land in New images." actions={<Button size="sm" icon={Download} disabled={importing} onClick={async () => {
+        setImporting(true);
+        try {
+          const result = await data.importLibraryImages(brand);
+          overview.reload();
+          const added = result.registered === 1 ? "1 image added to the library." : `${result.registered} images added to the library.`;
+          toast(result.failures.length ? `${added} ${result.failures.length} could not be copied.` : added, result.failures.length ? "error" : "success");
+        } catch (failure) {
+          toast(failure instanceof Error ? failure.message : "The images could not be imported.", "error");
+        } finally { setImporting(false); }
+      }}>{importing ? "Importing…" : "Import story images"}</Button>}>
       <div className="ed-toolbar">
         <div className="ed-search ed-search-hero" style={{ flex: "1 1 320px" }}>
           <SearchIcon size={18} aria-hidden />

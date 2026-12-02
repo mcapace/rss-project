@@ -18,6 +18,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { figureCaptions, restoreBodyCaptions } from "../src/lib/cms/captions";
 import { detectFocalPoint, renderRendition, RENDITION_WIDTHS } from "../src/lib/media/renditions";
 import type { CmsJsonObject } from "../src/lib/cms/types";
+import { registerLibraryImage } from "../src/lib/cms/library-import";
 import { brandFlag, connectReader, connectTarget } from "./lib/target";
 
 const IMG = /<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
@@ -167,7 +168,11 @@ export async function runRehost(args: string[], log: (line: string) => void = co
           ? { caption: typeof leadCaption?.caption === "string" ? leadCaption.caption : "", credit: typeof leadCaption?.credit === "string" ? leadCaption.credit : "" }
           : bodyCaptions.find(found => found.src === image.raw) ?? { caption: "", credit: "" };
         const leadTaken = media.some(item => item.is_lead === true);
-        const index = media.push({ s3_key: key, sha256: sha, file: new URL(url).pathname.split("/").pop() ?? sha, source_url: url, focal, renditions, caption: text.caption, credit: text.credit, alt: image.alt, ...(isLead && !leadTaken ? { is_lead: true } : {}) }) - 1;
+        const fileName = new URL(url).pathname.split("/").pop() ?? sha;
+        const index = media.push({ s3_key: key, sha256: sha, file: fileName, source_url: url, focal, renditions, caption: text.caption, credit: text.credit, alt: image.alt, ...(isLead && !leadTaken ? { is_lead: true } : {}) }) - 1;
+        await registerLibraryImage(writer, { brand, fileName, mime: type, sourceUrl: url, sha256: sha, s3Key: key, bytes: bytes.length, alt: image.alt, title: row.title }).catch(failure => {
+          summary.failures.push(`${row.id} library: ${failure instanceof Error ? failure.message : "failed"}`);
+        });
         if (html.includes(image.raw)) html = html.split(image.raw).join(`/api/media/${row.id}/${index}?w=1600`);
         summary.images_rehosted += 1;
       } catch (failure) { summary.failures.push(`${row.id} ${url}: ${failure instanceof Error ? failure.message : "failed"}`); }

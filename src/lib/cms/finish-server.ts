@@ -1,6 +1,6 @@
 import "server-only";
 import { cmsDb } from "./db";
-import { replaceStyle, replaceTag } from "./finish";
+import { replaceStyle, replaceTag, tallyVocabulary } from "./finish";
 import type { CmsBrand } from "./types";
 
 type Row = { id: string; title: string; revision: number; metadata: Record<string, unknown> };
@@ -32,6 +32,19 @@ export async function renameTagAcross(brand: CmsBrand, from: string, to: string,
     if (reason) failures.push({ title: row.title, reason }); else saved += 1;
   }
   return { matched: matched.length, saved, remaining: Math.max(0, matched.length - saved), failures, sample: [] as string[] };
+}
+
+/** The tags and sections in use across a publication's stories, for the tag list and the editor's suggestions. */
+export async function listVocabulary(brand: CmsBrand) {
+  const rows: { tags?: unknown; section?: unknown; categories?: unknown }[] = [];
+  for (let fromRow = 0; fromRow < 40000; fromRow += 1000) {
+    const { data, error } = await cmsDb().from("cms_documents").select("tags:metadata->tags,section:metadata->>section,categories:metadata->categories")
+      .eq("brand", brand).in("kind", ["article", "legacy_record"]).order("id").range(fromRow, fromRow + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if ((data || []).length < 1000) break;
+  }
+  return tallyVocabulary(rows);
 }
 
 /** Preview or apply a style merge onto ratings. */

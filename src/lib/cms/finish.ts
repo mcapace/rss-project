@@ -13,6 +13,33 @@ export function replaceTag(tags: unknown, from: string, to: string): string[] | 
   return changed ? unique : null;
 }
 
+export type VocabularyEntry = { name: string; count: number };
+
+/** Every tag and section in use, with how many documents carry each, most used first. Names that differ only by case or spacing are one entry, shown in their most common spelling. */
+export function tallyVocabulary(rows: { tags?: unknown; section?: unknown; categories?: unknown }[]): { tags: VocabularyEntry[]; sections: VocabularyEntry[] } {
+  const tally = () => new Map<string, { count: number; spellings: Map<string, number> }>();
+  const tags = tally(), sections = tally();
+  const add = (into: ReturnType<typeof tally>, value: unknown) => {
+    if (typeof value !== "string") return;
+    const name = value.trim().replace(/\s+/g, " ");
+    if (!name) return;
+    const key = name.toLowerCase();
+    const entry = into.get(key) ?? { count: 0, spellings: new Map<string, number>() };
+    entry.count += 1;
+    entry.spellings.set(name, (entry.spellings.get(name) ?? 0) + 1);
+    into.set(key, entry);
+  };
+  for (const row of rows) {
+    if (Array.isArray(row.tags)) for (const tag of new Set(row.tags)) add(tags, tag);
+    const section = typeof row.section === "string" && row.section.trim() ? row.section : Array.isArray(row.categories) ? row.categories[0] : null;
+    add(sections, section);
+  }
+  const list = (from: ReturnType<typeof tally>) => [...from.values()]
+    .map(entry => ({ name: [...entry.spellings].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], count: entry.count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { tags: list(tags), sections: list(sections) };
+}
+
 export function replaceStyle(category: unknown, from: string, to: string): string | null {
   if (typeof category !== "string" || !from.trim() || !to.trim()) return null;
   return category.trim() === from.trim() ? to.trim() : null;

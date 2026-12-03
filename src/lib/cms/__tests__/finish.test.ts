@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditRatings, replaceStyle, replaceTag, triageGroups } from "../finish";
+import { auditRatings, replaceStyle, replaceTag, triageGroups, tallyVocabulary } from "../finish";
 
 describe("tag and style rewrites", () => {
   it("renames a tag and drops the duplicate it would create", () => {
@@ -27,5 +27,18 @@ describe("tag and style rewrites", () => {
     expect(report.missingFromCms).toEqual(["Gone"]);
     expect(report.tests[0].title).toMatch(/Map Test/);
     expect(report.unpublished).toBe(1);
+  });
+});
+
+describe("tallyVocabulary", () => {
+  it("counts tags and sections once per story, folding case and spacing into the commonest spelling", () => {
+    const result = tallyVocabulary([
+      { tags: ["Bourbon", "Single Malt", "Bourbon"], section: "News" },
+      { tags: ["bourbon", " Single  Malt "], categories: ["Features"] },
+      { tags: ["Bourbon"], section: " ", categories: ["News"] },
+      { tags: "not a list", section: null },
+    ]);
+    expect(result.tags).toEqual([{ name: "Bourbon", count: 3 }, { name: "Single Malt", count: 2 }]);
+    expect(result.sections).toEqual([{ name: "News", count: 2 }, { name: "Features", count: 1 }]);
   });
 });

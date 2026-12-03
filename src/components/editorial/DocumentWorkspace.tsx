@@ -16,7 +16,8 @@ import { BRAND_NAMES, diffSummary, formatDateTime, isoToLocalInput, localInputTo
 import { rememberDocument } from "@/lib/editorial/scheduling";
 import { useEditorial } from "./EditorialProvider";
 import { MagazineIssuePicker } from "./MagazineIssuePicker";
-import { useAsync } from "./hooks";
+import { TagField, type Vocabulary } from "./TagField";
+import { useAsync, useDebounced } from "./hooks";
 import { usePageTitle, useShell } from "./Shell";
 import { BodyEditor, type InsertableImage } from "./BodyEditor";
 import { BottlePhotoField } from "./BottlePhotoField";
@@ -76,6 +77,19 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
   const [draft, setDraft] = useState<Draft | null>(null);
   const [tab, setTab] = useState<Tab>(["write", "preview", "history", "sources", "media"].includes(initialTab ?? "") ? (initialTab as Tab) : "write");
   const [cropIndex, setCropIndex] = useState<number | null>(null);
+  // Tags and sections already in use, for the suggestions under those fields. The demo has none.
+  const [vocabulary, setVocabulary] = useState<{ tags: Vocabulary; sections: Vocabulary }>({ tags: [], sections: [] });
+  useEffect(() => {
+    if (demo) return;
+    const controller = new AbortController();
+    fetch(`/api/cms/tags?brand=${encodeURIComponent(brand)}`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(body => { if (body && Array.isArray(body.tags) && Array.isArray(body.sections)) setVocabulary({ tags: body.tags, sections: body.sections }); })
+      .catch(() => { /* Suggestions are a convenience; the fields work without them. */ });
+    return () => controller.abort();
+  }, [demo, brand]);
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [libraryFound, setLibraryFound] = useState<{ q: string; items: InsertableImage[]; error?: string } | null>(null);
   const [describing, setDescribing] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
   const [mediaToken, setMediaToken] = useState(0);
@@ -233,6 +247,49 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
       alt: file.seo_alt || file.alt || "", caption: file.seo_title || file.file_name, preview: file.thumb ?? undefined,
     }));
   }, [data, brand]);
+  // The Media tab's library search: the same library, to attach an existing image as the lead or an in-story image.
+  const libraryTerm = useDebounced(libraryQuery.trim(), 300);
+  useEffect(() => {
+    if (demo || tab !== "media" || libraryTerm.length < 2) return;
+    const controller = new AbortController();
+    searchLibrary(libraryTerm, controller.signal).then(
+      items => setLibraryFound({ q: libraryTerm, items }),
+      failure => { if (!controller.signal.aborted) setLibraryFound({ q: libraryTerm, items: [], error: failure instanceof Error ? failure.message : "The library could not be searched." }); },
+    );
+    return () => controller.abort();
+  }, [demo, tab, libraryTerm, searchLibrary]);
+  /** Adds an image file to the story; the server stores it once, so a library image is not duplicated. */
+  async function attachImage(file: File, done: string) {
+    if (!document) return;
+    setUploading(true);
+    try {
+      const saved = await data.uploadImage(document.id, file, document.revision);
+      setDocument(saved);
+      setDraft(current => {
+        if (!current) return toDraft(saved);
+        const previous = (Array.isArray(current.metadata.media) ? current.metadata.media : []) as CmsJsonObject[];
+        const incoming = (Array.isArray(saved.metadata.media) ? saved.metadata.media : []) as CmsJsonObject[];
+        const known = new Set(previous.map(item => typeof item.sha256 === "string" ? item.sha256 : ""));
+        const added = incoming.filter(item => typeof item.sha256 === "string" && !known.has(item.sha256));
+        return { ...current, metadata: { ...current.metadata, media: [...previous, ...added] } };
+      });
+      setMediaToken(value => value + 1);
+      toast(done, "success");
+    } catch (failure) {
+      toast(failure instanceof Error ? failure.message : "The image could not be added.", "error");
+    } finally { setUploading(false); }
+  }
+  async function attachFromLibrary(image: InsertableImage) {
+    try {
+      const response = await fetch(image.src);
+      if (!response.ok) throw new Error("That library image could not be read.");
+      const blob = await response.blob();
+      const name = /\.[a-z0-9]{2,5}$/i.test(image.caption) ? image.caption : `${image.caption || "library-image"}.${(blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")}`;
+      await attachImage(new File([blob], name, { type: blob.type }), "Library image added to this story. Set it as the lead below if it should lead.");
+    } catch (failure) {
+      toast(failure instanceof Error ? failure.message : "That library image could not be added.", "error");
+    }
+  }
   const insertable = useMemo<InsertableImage[]>(() => (media.data ?? []).filter(item => item.preview_url).map(item => ({ src: demo || !document ? item.preview_url as string : `/api/media/${document.id}/${item.index}?w=1600`, preview: item.preview_url as string, alt: item.alt ?? "", caption: item.caption ?? "" })), [media.data, demo, document]);
   const performancePath = document?.publication_state === "published" ? (document.public_url ? (() => { try { return new URL(document.public_url).pathname; } catch { return null; } })() : document.slug ? `/${document.slug}` : null) : null;
   const documentBrand = document?.brand ?? brand;
@@ -317,7 +374,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
         <textarea className="ed-title-input" rows={1} value={draft.title} placeholder="Headline" aria-label="Title" maxLength={500}
           ref={node => { if (node) { node.style.height = "auto"; node.style.height = `${node.scrollHeight}px`; } }}
           onChange={event => { update({ title: event.target.value }); event.target.style.height = "auto"; event.target.style.height = `${event.target.scrollHeight}px`; }} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} />
-        <input className="ed-byline-input" style={{ marginTop: 8 }} value={draft.byline} placeholder="Byline" aria-label="Byline" maxLength={1000} onChange={event => update({ byline: event.target.value })} />
+        <input className="ed-byline-input" style={{ marginTop: 8 }} value={draft.byline} placeholder="Byline: one name, or two joined by “and”" title="For two or more authors, write the names joined by “and”, for example Danny Brandon and Julia Higgins. Each gets a link to their own stories." aria-label="Byline" maxLength={1000} onChange={event => update({ byline: event.target.value })} />
         {collab.ready
           ? <BodyEditor key={`${document.id}:${collab.status === "off" ? document.revision : "live"}`} html={draft.body_html} onChange={(body_html, body_json) => update({ body_html, body_json: body_json as unknown as CmsJsonObject })} images={insertable} searchLibrary={searchLibrary} applyHtml={bodyReplaced} onHtmlApplied={bodyApplied}
               collab={collab.status !== "off" ? { doc: collab.doc, provider: collab.provider, user: collab.user } : undefined} />
@@ -375,31 +432,23 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
       {tab === "media" && <div style={{ marginTop: 16 }}>
         {media.loading && !media.data ? <SkeletonRows rows={3} /> : media.error ? <Notice tone="error">{media.error}</Notice> : <div style={{ display: "grid", gap: 12 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>New images are added to this story and to the media library.</p>
-            <input ref={imageFile} type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden onChange={async event => {
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>Upload a new image, or search the library below for one already there. The first image is the lead; caption, credit and alt text are set on each one.</p>
+            <input ref={imageFile} type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden onChange={event => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (!file || !document) return;
-              setUploading(true);
-              try {
-                const saved = await data.uploadImage(document.id, file, document.revision);
-                setDocument(saved);
-                setDraft(current => {
-                  if (!current) return toDraft(saved);
-                  const previous = (Array.isArray(current.metadata.media) ? current.metadata.media : []) as CmsJsonObject[];
-                  const incoming = (Array.isArray(saved.metadata.media) ? saved.metadata.media : []) as CmsJsonObject[];
-                  const known = new Set(previous.map(item => typeof item.sha256 === "string" ? item.sha256 : ""));
-                  const added = incoming.filter(item => typeof item.sha256 === "string" && !known.has(item.sha256));
-                  return { ...current, metadata: { ...current.metadata, media: [...previous, ...added] } };
-                });
-                setMediaToken(value => value + 1);
-                toast("Image added to the story and the media library.", "success");
-              } catch (failure) {
-                toast(failure instanceof Error ? failure.message : "The image could not be added.", "error");
-              } finally { setUploading(false); }
+              if (file) void attachImage(file, "Image added to the story and the media library.");
             }} />
             <Button size="sm" icon={Upload} disabled={uploading} onClick={() => imageFile.current?.click()}>{uploading ? "Adding…" : "Add an image"}</Button>
           </div>
+          {!demo && <div className="ed-library-pick">
+            <input className="ed-input" aria-label="Search the image library" placeholder="Or use an image already in the library: search by name, subject or brand…" value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} />
+            {libraryTerm.length >= 2 && (libraryFound?.q !== libraryTerm ? <span className="ed-library-note">Searching…</span>
+              : libraryFound.error ? <span className="ed-library-note" role="alert">{libraryFound.error}</span>
+              : libraryFound.items.length ? <div className="ed-library-results">{libraryFound.items.map(image => <button key={image.src} type="button" className="ed-media-tile" disabled={uploading} title={`Add “${image.caption}” to this story`} onClick={() => void attachFromLibrary(image)}>
+                <MediaThumb src={image.preview ?? image.src} alt={image.alt} />
+              </button>)}</div>
+              : <span className="ed-library-note">No library images match “{libraryTerm}”.</span>)}
+          </div>}
           {mediaMeta.map((item, index) => {
             const preview = media.data?.find(entry => entry.index === index) ?? (null as MediaItem | null);
             const set = (changes: CmsJsonObject) => updateMeta(metadata => ({ ...metadata, media: mediaMeta.map((entry, i) => i === index ? { ...entry, ...changes } : changes.is_lead === true ? { ...entry, is_lead: false } : entry) }));
@@ -503,7 +552,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
 
       <Card pad={false} className="ed-rail-card still">
         <h3>Story <Info size={14} aria-hidden /></h3>
-        <Field label="Section" htmlFor="ed-section"><input id="ed-section" className="ed-input" value={sectionOf(draft.metadata)} onChange={event => updateMeta({ section: event.target.value, categories: event.target.value ? [event.target.value] : [] })} placeholder="News, Features, Ratings…" /></Field>
+        <Field label="Section" htmlFor="ed-section" hint={vocabulary.sections.length ? "Sections were called categories on the old site. Pick one from the list as you type." : undefined}><input id="ed-section" className="ed-input" list="ed-sections" value={sectionOf(draft.metadata)} onChange={event => updateMeta({ section: event.target.value, categories: event.target.value ? [event.target.value] : [] })} placeholder="News, Features, Ratings…" /><datalist id="ed-sections">{vocabulary.sections.map(entry => <option key={entry.name} value={entry.name} />)}</datalist></Field>
         {document.kind === "article" || document.kind === "legacy_record" ? issuePicker : null}
         <Field label="Summary" htmlFor="ed-excerpt" hint="Shown in lists and feeds. Use *italics* for a magazine name."><textarea id="ed-excerpt" className="ed-textarea" rows={3} maxLength={5000} value={draft.excerpt} onChange={event => update({ excerpt: event.target.value })} /></Field>
         <Field label="Slug" htmlFor="ed-slug" hint="Lowercase and hyphenated. Existing URLs stay put until a route decision.">
@@ -520,7 +569,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
             <input id="ed-page-file" className="ed-input" aria-invalid={invalid || undefined} value={pageFile} onChange={event => updateMeta({ page_file: event.target.value.trim() || null })} placeholder="water.html" spellCheck={false} />
           </Field>;
         })()}
-        <Field label="Tags" htmlFor="ed-tags" hint="Comma separated."><input id="ed-tags" className="ed-input" value={stringList(draft.metadata.tags).join(", ")} onChange={event => updateMeta({ tags: event.target.value.split(",").map(tag => tag.trim()).filter(Boolean) })} placeholder="Bourbon, Collecting" /></Field>
+        <Field label="Tags" htmlFor="ed-tags" hint="Type to find a tag already in use. Enter or a comma adds it."><TagField id="ed-tags" value={stringList(draft.metadata.tags)} onChange={tags => updateMeta({ tags })} vocabulary={vocabulary.tags} placeholder="Bourbon, Collecting" /></Field>
         {document.kind === "article" && (() => {
           const sp = sponsorship(draft.metadata, draft.byline);
           return <Field label="Sponsored" htmlFor="ed-sponsored" hint={sp.on ? "Labeled Sponsored in every feed on the site, with a disclosure at the top of the story." : sp.explicit ? "Marked not sponsored. Legacy byline or tags are ignored." : "Paid content gets a Sponsored label in feeds and a disclosure on the story."}>

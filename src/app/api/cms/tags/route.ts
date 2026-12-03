@@ -1,11 +1,21 @@
 import { requireCmsUser } from "@/lib/cms/auth-server";
 import { assertBrand, assertSameOrigin, CmsError, readJson } from "@/lib/cms/access";
-import { mergeStyleAcross, renameTagAcross } from "@/lib/cms/finish-server";
+import { listVocabulary, mergeStyleAcross, renameTagAcross } from "@/lib/cms/finish-server";
 import { cmsFailure, cmsJson } from "@/lib/cms/http";
 import { brandValue } from "@/lib/cms/validation";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+/** Every tag and section in use on the publication's stories, with counts. */
+export async function GET(request: Request) {
+  try {
+    const user = await requireCmsUser();
+    const brand = brandValue(new URL(request.url).searchParams.get("brand"));
+    assertBrand(user, brand);
+    return cmsJson(await listVocabulary(brand));
+  } catch (error) { return cmsFailure(error); }
+}
 
 export async function POST(request: Request) {
   try {

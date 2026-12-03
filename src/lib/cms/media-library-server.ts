@@ -1,6 +1,7 @@
 import "server-only";
 import { assertBrand, CmsError, type CmsUser } from "./access";
 import { cmsDb, databaseError } from "./db";
+import { zeroOhVariant } from "./library-search";
 import type { CmsBrand } from "./types";
 import type { MediaFile, MediaFilePage, MediaGallery, MediaLibraryOverview } from "@/lib/editorial/media-library-types";
 
@@ -88,6 +89,17 @@ export async function mediaLibraryFiles(brand: CmsBrand, user: CmsUser, options:
     if (error) databaseError(error);
     rows = (data ?? []) as FileRow[];
     total = rows.length ? Number(rows[0].total) : 0;
+    // "2X0" for "2XO": also search the spelling with zero and the letter O swapped, and add what only it finds.
+    const variant = zeroOhVariant(q);
+    if (variant && offset === 0 && rows.length < limit) {
+      const second = await cmsDb().rpc("cms_search_library", { p_brands: [brand], p_query: variant, p_gallery: options.gallery || null, p_status: status, p_offset: 0, p_limit: limit });
+      if (second.error) databaseError(second.error);
+      const key = (row: FileRow) => `${row.source_gallery_id}:${row.source_file_id}`;
+      const seen = new Set(rows.map(key));
+      const extra = ((second.data ?? []) as FileRow[]).filter(row => !seen.has(key(row)));
+      rows = [...rows, ...extra].slice(0, limit);
+      total += extra.length;
+    }
   } else {
     let query = cmsDb().from("cms_media_files").select(COLUMNS, { count: "exact" }).eq("brand", brand);
     if (options.gallery) query = query.eq("source_gallery_id", options.gallery);

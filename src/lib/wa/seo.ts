@@ -7,6 +7,7 @@ import { sponsorship } from "@/lib/cms/sponsored";
 import { videoEmbeds } from "@/lib/cms/video";
 import { onlyLive } from "./live";
 import { PAGE_FILE_PATTERN, type WaSite } from "./site-host";
+import { BOTTLE_PHOTO_BASE, ratingImage } from "./punch";
 
 /**
  * Server-rendered Whisky Advocate pages for search engines and AI crawlers (2026-11-01).
@@ -115,7 +116,7 @@ export function docDates(doc: Pick<WaDoc, "metadata" | "published_at" | "updated
 /** The lead picture's absolute URL on this site: a rating's bottle shot, else the story's re-hosted lead. Never a legacy host. */
 export function heroOf(doc: Pick<WaDoc, "metadata" | "id" | "kind" | "slug">, origin: string): string {
   const meta = obj(doc.metadata);
-  if (doc.kind === "rating") return obj(meta.legacy_media).thumb_file ? `${origin}/api/wa/bottle/${encodeURIComponent(doc.slug)}` : "";
+  if (doc.kind === "rating") { const img = ratingImage(doc.slug, meta); return img ? `${origin}/api/wa/bottle/${img.slice(BOTTLE_PHOTO_BASE.length)}` : ""; }
   const path = leadImagePath(doc.id, meta);
   return path ? origin + path : "";
 }

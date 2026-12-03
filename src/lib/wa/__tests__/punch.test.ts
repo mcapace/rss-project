@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abvFromTitle, csvEscape, canonicalStyle, isAgaveStyle, mergeLiveRatings, parseIssueName, parseReviewCsv, ratingArchiveRow, reviewsFromText } from "../punch";
+import { abvFromTitle, BOTTLE_PHOTO_BASE, csvEscape, canonicalStyle, isAgaveStyle, mergeLiveRatings, parseIssueName, parseReviewCsv, ratingArchiveRow, ratingImage, reviewsFromText } from "../punch";
 
 describe("review fields", () => {
   it("reads ABV from a title and from proof", () => {
@@ -32,6 +32,17 @@ describe("review fields", () => {
     expect(row).toMatchObject({ c: "", s: 94, a: 46, issue: "Fall 2026", d: "2026-10-19" });
     const merged = mergeLiveRatings([{ slug: "ardbeg-10", s: 90 }, { slug: "oban-14", s: 88 }], [{ slug: "Ardbeg-10", s: 94 }]);
     expect(merged.map(item => item.s)).toEqual([94, 88]);
+  });
+
+  it("gives a rating its bottle photo from the CMS record, or none", () => {
+    expect(ratingImage("Oban-14-43", {})).toBe("");
+    expect(ratingImage("Oban-14-43", { legacy_media: { thumb_file: "" } })).toBe("");
+    expect(ratingImage("Oban-14-43", { legacy_media: { thumb_file: "/files/galleries/oban.png" } })).toBe(`${BOTTLE_PHOTO_BASE}Oban-14-43`);
+    const stored = ratingImage("Oban-14-43", { bottle_shot: { key: "public/bottles/wa/Oban-14-43.webp", at: "2026-12-03T10:00:00Z" }, legacy_media: { thumb_file: "" } });
+    expect(stored).toBe(`${BOTTLE_PHOTO_BASE}Oban-14-43?v=${Date.parse("2026-12-03T10:00:00Z").toString(36)}`);
+    expect(ratingImage("Oban-14-43", { bottle_shot: { removed: true }, legacy_media: { thumb_file: "/files/galleries/oban.png" } })).toBe("");
+    expect(ratingArchiveRow({ slug: "Oban-14-43", title: "Oban 14", image: stored }).img).toBe(stored);
+    expect(ratingArchiveRow({ slug: "Oban-14-43", title: "Oban 14" }).img).toBe("");
   });
 
   it("reads a review spreadsheet and names the rows it cannot use", () => {

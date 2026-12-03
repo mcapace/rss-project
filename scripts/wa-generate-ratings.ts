@@ -6,11 +6,13 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { connectReader, connectTarget } from "./lib/target";
-import { ratingArchiveRow, type ArchiveRating } from "../src/lib/wa/punch";
+import { ratingArchiveRow, ratingImage, type ArchiveRating } from "../src/lib/wa/punch";
 
 const COLS = ["slug", "n", "c", "s", "p", "a", "pr", "by", "issue", "d", "sm", "sw", "ri", "li", "img", "w"] as const;
 const current = JSON.parse(readFileSync("public/wa/ratings.json", "utf8")) as { cols: string[]; rows: unknown[][]; words?: string[] };
 if (current.cols.join(",") !== COLS.join(",")) throw new Error("ratings.json columns differ from the finder.");
+
+const currentImage = new Map(current.rows.map(row => [String(row[0]).toLowerCase(), String(row[current.cols.indexOf("img")] || "")] as const).filter(([, img]) => img));
 
 function flag(name: string) {
   const at = process.argv.indexOf(name);
@@ -36,6 +38,8 @@ async function published(): Promise<ArchiveRating[]> {
         score: num(rating.score), price: num(rating.price), abv: num(rating.abv),
         producer: typeof rating.producer === "string" ? rating.producer : "", taster: typeof rating.taster === "string" ? rating.taster : "",
         issue: typeof rating.issue === "string" ? rating.issue : "", published: row.published_at || "",
+        // The photo the CMS records; failing that, the one the file already shows, so a rebuild never drops a picture.
+        image: ratingImage(row.slug, row.metadata) || currentImage.get(row.slug.toLowerCase()) || "",
       }));
     }
     if (page.length < 1000) break;

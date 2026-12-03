@@ -6,7 +6,7 @@ import { deliveryEnabled } from "@/lib/cms/runtime-config";
 import { leadImagePath } from "@/lib/cms/lead-image";
 import { sponsorship } from "@/lib/cms/sponsored";
 import { onlyLive } from "./live";
-import { ratingArchiveRow } from "./punch";
+import { ratingArchiveRow, ratingImage } from "./punch";
 
 /**
  * Stories published from the CMS, in the site's story-index shape (public/wa/stories.json), so the home page, the
@@ -189,7 +189,7 @@ export async function liveRatings() {
         slug: row.slug, title: row.title, category: typeof rating.category === "string" ? rating.category : "",
         score: num(rating.score) ?? undefined, price: num(rating.price) ?? undefined, abv: num(rating.abv) ?? undefined,
         producer: typeof rating.producer === "string" ? rating.producer : "", taster: typeof rating.taster === "string" ? rating.taster : "",
-        issue: typeof rating.issue === "string" ? rating.issue : "", published: row.published_at,
+        issue: typeof rating.issue === "string" ? rating.issue : "", published: row.published_at, image: ratingImage(row.slug, row.metadata),
       });
     });
   return rows;

@@ -57,15 +57,38 @@ export type ArchiveRating = {
   issue: string; d: string; sm: number; sw: number; ri: number; li: number; img: string; w: string;
 };
 
+/** Where the public pages fetch a rating's bottle photo (/api/wa/bottle/<slug>); the same address ratings.json carries. */
+export const BOTTLE_PHOTO_BASE = "https://rss-project-ten.vercel.app/api/wa/bottle/";
+
+const objectOf = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
+
+/**
+ * A rating's bottle-photo address, or "" when it has none: set when an editor stored a photo from the CMS
+ * (metadata.bottle_shot) or when the rating's legacy photograph was drawn (metadata.legacy_media.thumb_file), unless an
+ * editor removed it. A photo stored from the CMS carries its time as a version, so a replaced photo is never served
+ * from a cache.
+ */
+export function ratingImage(slug: string, metadata: unknown): string {
+  const meta = objectOf(metadata);
+  const shot = objectOf(meta.bottle_shot);
+  if (shot.removed === true) return ""; // an editor took the photo off, legacy photograph included
+  if (typeof shot.key === "string" && shot.key) {
+    const at = typeof shot.at === "string" ? Date.parse(shot.at) : NaN;
+    return BOTTLE_PHOTO_BASE + encodeURIComponent(slug) + (Number.isFinite(at) ? `?v=${at.toString(36)}` : "");
+  }
+  const legacy = objectOf(meta.legacy_media);
+  return typeof legacy.thumb_file === "string" && legacy.thumb_file.trim() ? BOTTLE_PHOTO_BASE + encodeURIComponent(slug) : "";
+}
+
 export function ratingArchiveRow(input: {
   slug: string; title: string; category?: string; score?: number; price?: number; abv?: number;
-  producer?: string; taster?: string; issue?: string; published?: string;
+  producer?: string; taster?: string; issue?: string; published?: string; image?: string;
 }): ArchiveRating {
   const day = (input.published || "").slice(0, 10);
   return {
     slug: input.slug, n: input.title, c: input.category || "", s: input.score ?? 0, p: input.price ?? 0,
     a: input.abv ?? abvFromTitle(input.title) ?? 0, pr: input.producer || "", by: input.taster || "",
-    issue: input.issue || "", d: day, sm: 0, sw: 0, ri: 0, li: 0, img: "", w: "",
+    issue: input.issue || "", d: day, sm: 0, sw: 0, ri: 0, li: 0, img: input.image || "", w: "",
   };
 }
 

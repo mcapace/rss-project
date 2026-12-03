@@ -62,6 +62,7 @@ export async function runBottleImages(args: string[], log: (line: string) => voi
     const legacy = (doc?.metadata?.legacy_media ?? {}) as { thumb_file?: string };
     const raw = typeof legacy.thumb_file === "string" ? legacy.thumb_file : "";
     if (!raw || !doc?.slug) continue;
+    if (doc.metadata?.bottle_shot) { summary.skipped += 1; continue; } // an editor set or removed this photo in the CMS: theirs wins
     if (manifest[doc.slug] && manifest[doc.slug].source === raw && manifest[doc.slug].version === SHOT_VERSION) { summary.skipped += 1; continue; }
     summary.documents += 1;
     if (!s3 || !bucket) continue;

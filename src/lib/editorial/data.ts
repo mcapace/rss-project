@@ -128,6 +128,8 @@ export interface EditorialData {
   media(id: string, signal?: AbortSignal): Promise<MediaItem[]>;
   /** Store an image on the story and in the media library. */
   uploadImage(id: string, file: File, expectedRevision: number): Promise<CmsDocument>;
+  /** Set a rating's bottle photo on the public site from a new image or one in its media (index); null removes it. */
+  setBottleShot(id: string, source: { file: File } | { mediaIndex: number } | null, expectedRevision: number): Promise<{ document: CmsDocument; preview: string | null }>;
   /** Record pictures already on recent stories in the media library. */
   importLibraryImages(brand: CmsBrand): Promise<LibraryImportResult>;
   listIssues(brand: CmsBrand | "all" | null, signal?: AbortSignal): Promise<PrintIssue[]>;
@@ -260,6 +262,19 @@ export function createLiveData(): EditorialData {
       const result = await request<{ document: CmsDocument }>(`/api/cms/documents/${encodeURIComponent(id)}/image`, { method: "POST", body });
       emitter.emit();
       return result.document;
+    },
+    async setBottleShot(id, source, expectedRevision) {
+      const path = `/api/cms/documents/${encodeURIComponent(id)}/bottle-shot`;
+      let result: { document: CmsDocument; preview: string | null };
+      if (!source) result = await request(`${path}?expected_revision=${expectedRevision}`, { method: "DELETE" });
+      else {
+        const body = new FormData();
+        if ("file" in source) body.set("file", source.file); else body.set("media_index", String(source.mediaIndex));
+        body.set("expected_revision", String(expectedRevision));
+        result = await request(path, { method: "POST", body });
+      }
+      emitter.emit();
+      return result;
     },
     async importLibraryImages(brand) {
       const result = await request<LibraryImportResult>("/api/cms/media/library/import", jsonInit("POST", { brand }));
@@ -583,6 +598,18 @@ export function createDemoData(storage: Storage | null = typeof window !== "unde
       persist();
       emitter.emit();
       return structuredClone(next);
+    },
+    async setBottleShot(id, source, expectedRevision) {
+      await latency();
+      const current = find(id);
+      if (current.revision !== expectedRevision) throw new DataError(409, "Another editor saved a newer version. Reload before changing the bottle photo.", "revision_conflict");
+      const at = now().toISOString();
+      const bottle_shot: CmsJsonObject = source ? { key: `public/bottles/${current.brand}/${current.slug}.webp`, source: "demo", at } : { removed: true, at };
+      const next: CmsDocument = { ...current, metadata: { ...current.metadata, bottle_shot }, revision: current.revision + 1, updated_at: at };
+      store = { ...store, documents: store.documents.map(doc => doc.id === id ? next : doc) };
+      persist();
+      emitter.emit();
+      return { document: structuredClone(next), preview: source ? placeholderImage(current.brand, 0) : null };
     },
     async importLibraryImages(brand) {
       await latency();

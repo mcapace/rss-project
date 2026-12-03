@@ -19,6 +19,7 @@ import { MagazineIssuePicker } from "./MagazineIssuePicker";
 import { useAsync } from "./hooks";
 import { usePageTitle, useShell } from "./Shell";
 import { BodyEditor, type InsertableImage } from "./BodyEditor";
+import { BottlePhotoField } from "./BottlePhotoField";
 import { CatalogField } from "./CatalogField";
 import { NewsletterCard } from "./NewsletterCard";
 import { sponsorship } from "@/lib/cms/sponsored";
@@ -397,7 +398,7 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
                 toast(failure instanceof Error ? failure.message : "The image could not be added.", "error");
               } finally { setUploading(false); }
             }} />
-            <Button size="sm" icon={Upload} disabled={uploading} onClick={() => imageFile.current?.click()}>{uploading ? "Adding…" : document.kind === "rating" || document.kind === "product_review" ? "Add a bottle shot" : "Add an image"}</Button>
+            <Button size="sm" icon={Upload} disabled={uploading} onClick={() => imageFile.current?.click()}>{uploading ? "Adding…" : "Add an image"}</Button>
           </div>
           {mediaMeta.map((item, index) => {
             const preview = media.data?.find(entry => entry.index === index) ?? (null as MediaItem | null);
@@ -531,6 +532,11 @@ export function DocumentWorkspace({ id, initialTab }: { id: string; initialTab?:
 
       {document.kind === "rating" || document.kind === "product_review" ? <Card pad={false} className="ed-rail-card still">
         <h3>Rating <Star size={14} aria-hidden /></h3>
+        <BottlePhotoField document={document} media={mediaMeta} onSaved={saved => {
+          rememberDocument(saved); setDocument(saved);
+          setDraft(current => current ? { ...current, metadata: { ...current.metadata, bottle_shot: saved.metadata.bottle_shot } } : toDraft(saved));
+          setHistoryToken(value => value + 1);
+        }} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
           <Field label="Score" htmlFor="ed-score"><input id="ed-score" className="ed-input" type="number" min={0} max={100} value={typeof rating.score === "number" ? rating.score : ""} onChange={event => updateMeta({ rating: { ...rating, score: event.target.value === "" ? null : Number(event.target.value) } })} /></Field>
           <Field label="Price" htmlFor="ed-price"><input id="ed-price" className="ed-input" type="number" min={0} step="0.01" value={typeof rating.price === "number" ? rating.price : ""} onChange={event => updateMeta({ rating: { ...rating, price: event.target.value === "" ? null : Number(event.target.value) } })} /></Field>

@@ -103,7 +103,9 @@ describe("bottle photo route", () => {
   it("removes the photo and records that, so the legacy photograph is not shown again", async () => {
     const response = await DELETE(new Request(`https://cms.example/api/cms/documents/${id}/bottle-shot?expected_revision=3`, { method: "DELETE", headers: { Origin: "https://cms.example" } }), context());
     expect(response.status).toBe(200);
-    expect(sent[0]).toMatchObject({ name: "DeleteObjectCommand", input: { Key: "public/bottles/wa/Oban-14-43.webp" } });
+    expect(sent[0]).toMatchObject({ name: "PutObjectCommand", input: { Key: "public/bottles/wa/Oban-14-43.webp" } });
+    expect((sent[0].input.Body as Buffer).length).toBe(0);
+    expect(sent.some(item => item.name === "DeleteObjectCommand")).toBe(false);
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_patch: { metadata: { bottle_shot: { removed: true } } } });
     expect((await response.json() as { preview: unknown }).preview).toBeNull();
   });

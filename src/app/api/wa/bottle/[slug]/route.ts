@@ -10,7 +10,7 @@ export const maxDuration = 15;
  * to a signed S3 link for it (nothing streams through the function); a rating
  * without one answers 404 and the page hides the picture. Every S3 call has a
  * short deadline so a slow bucket can only ever cost a few seconds, never a
- * hung image.
+ * hung image. An empty shot is one an editor removed in the CMS, and answers 404 too.
  */
 const BRANDS = new Set(["wa"]);
 const S3_DEADLINE_MS = 4000;
@@ -41,7 +41,8 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     const key = `public/bottles/${brand}/${slug}.webp`;
     const started = Date.now();
     try {
-      await withDeadline(s3().send(new HeadObjectCommand({ Bucket: bucket, Key: key })), S3_DEADLINE_MS);
+      const head = await withDeadline(s3().send(new HeadObjectCommand({ Bucket: bucket, Key: key })), S3_DEADLINE_MS);
+      if (!head.ContentLength) throw Object.assign(new Error("removed"), { name: "NotFound" }); // emptied when an editor removed the photo
       const signed = await getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 60 * 60 * 24 * 6 });
       return NextResponse.redirect(signed, { status: 302, headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400", "X-Bottle-Shot": "standard" } });
     } catch (error) {

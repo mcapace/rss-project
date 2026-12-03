@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { requireCmsUser } from "@/lib/cms/auth-server";
 import { assertSameOrigin, CmsError } from "@/lib/cms/access";
 import { SHOT_VERSION, standardShot } from "@/lib/cms/bottle-shot";
@@ -132,7 +132,9 @@ export async function DELETE(request: Request, context: Context) {
     checkRevision(current, new URL(request.url).searchParams.get("expected_revision"));
     const bucket = bucketName();
     const key = `public/bottles/${current.brand}/${slug}.webp`;
-    await getS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    // Emptied rather than deleted (the site's storage key may write but not delete): /api/wa/bottle treats an empty
+    // shot as none, so the page hides the picture at once, even where ratings.json still names it.
+    await getS3Client().send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: Buffer.alloc(0), ContentType: "image/webp", CacheControl: "no-cache" }));
     await updateManifest(bucket, current.brand, slug, null);
     // Recorded rather than erased: the legacy photograph stays on file but is no longer shown or redrawn.
     const document = await save(current.id, current.revision, user.id, { bottle_shot: { removed: true, at: new Date().toISOString(), by: user.email } });

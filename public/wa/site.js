@@ -11,6 +11,10 @@
 (function () {
   if (window.WAConsent) return;
   var CBID = (document.querySelector('meta[name="cookiebot-cbid"]') || {}).content || window.WA_COOKIEBOT_CBID || "46927422-5d96-4541-8331-7f8f535aafab";
+  // US visitors get the "Whisky Advocate - US opt-out" group: a notice with an opt-out link instead of the opt-in banner.
+  // Same states as the Cookiebot tag in whiskyadvocate.com's Tag Manager (GTM-NRBD8TC); the eight left out (US-06, 12, 17,
+  // 24, 26, 30, 33, 42) stay on the main group. Sent only with Whisky Advocate's own ID.
+  var US_OPT_OUT = { region: "US-01, US-02, US-04, US-05, US-08, US-09, US-10, US-11, US-13, US-15, US-16, US-18, US-19, US-20, US-21, US-22, US-23, US-25, US-27, US-28, US-29, US-31, US-32, US-34, US-35, US-36, US-37, US-38, US-39, US-40, US-41, US-44, US-45, US-46, US-47, US-48, US-49, US-50, US-51, US-53, US-54, US-55, US-56", cbid: "5909b88a-b7b9-4cd5-9338-891731c1f11e" };
   var gpc = navigator.globalPrivacyControl === true || navigator.globalPrivacyControl === "1";
   var state = { ready: false, chosen: false, marketing: false, statistics: false, preferences: false, gpc: gpc };
   var waiting = [], listeners = [];
@@ -38,6 +42,7 @@
     s.id = "Cookiebot";
     s.src = "https://consent.cookiebot.com/uc.js";
     s.setAttribute("data-cbid", CBID);
+    if (CBID === "46927422-5d96-4541-8331-7f8f535aafab") s.setAttribute("data-georegions", "{'region':'" + US_OPT_OUT.region + "','cbid':'" + US_OPT_OUT.cbid + "'}");
     s.async = true;
     s.onerror = function () { if (!state.ready) settle(); };
     (document.head || document.documentElement).appendChild(s);

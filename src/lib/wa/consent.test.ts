@@ -65,12 +65,27 @@ afterEach(() => {
 });
 
 describe("WAConsent (site.js)", () => {
+  it("sends the US opt-out regions only with Whisky Advocate's own Cookiebot ID", () => {
+    page();
+    document.head.innerHTML = '<meta name="cookiebot-cbid" content="00000000-1111-2222-3333-444444444444">';
+    runSite();
+    const cb = document.getElementById("Cookiebot");
+    expect(cb?.getAttribute("data-cbid")).toBe("00000000-1111-2222-3333-444444444444");
+    expect(cb?.hasAttribute("data-georegions")).toBe(false);
+  });
+
   it("loads Cookiebot with Whisky Advocate's ID and starts Google Consent Mode at denied", () => {
     page();
     runSite();
     const cb = document.getElementById("Cookiebot");
     expect(cb?.getAttribute("src")).toBe("https://consent.cookiebot.com/uc.js");
     expect(cb?.getAttribute("data-cbid")).toBe("46927422-5d96-4541-8331-7f8f535aafab");
+    // US states go to the opt-out group, as in the live site's Tag Manager Cookiebot tag.
+    const geo = cb?.getAttribute("data-georegions") || "";
+    expect(geo).toMatch(/^\{'region':'US-01, US-02, .*US-56','cbid':'5909b88a-b7b9-4cd5-9338-891731c1f11e'\}$/);
+    expect(geo.match(/US-\d\d/g)).toHaveLength(43);
+    expect(geo).toContain("US-36");
+    expect(geo).not.toContain("US-06");
     const first = Array.from(w.dataLayer![0]);
     expect(first[0]).toBe("consent");
     expect(first[1]).toBe("default");

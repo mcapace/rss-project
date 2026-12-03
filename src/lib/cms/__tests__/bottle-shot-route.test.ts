@@ -92,6 +92,14 @@ describe("bottle photo route", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("asks a signed-out caller to sign in before reading anything they sent", async () => {
+    const { CmsError } = await import("../access");
+    mocks.requireCmsUser.mockRejectedValue(new CmsError(401, "Please sign in to the CMS.", "sign_in_required"));
+    const response = await POST(new Request(`https://cms.example/api/cms/documents/${id}/bottle-shot`, { method: "POST", headers: { Origin: "https://cms.example" } }), context());
+    expect(response.status).toBe(401);
+    expect(sent).toEqual([]);
+  });
+
   it("removes the photo and records that, so the legacy photograph is not shown again", async () => {
     const response = await DELETE(new Request(`https://cms.example/api/cms/documents/${id}/bottle-shot?expected_revision=3`, { method: "DELETE", headers: { Origin: "https://cms.example" } }), context());
     expect(response.status).toBe(200);

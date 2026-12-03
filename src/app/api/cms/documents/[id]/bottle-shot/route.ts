@@ -34,8 +34,8 @@ function bucketName() {
   return bucket;
 }
 
-/** The rating, checked: one this site shows bottle photos for, with a saved address the photo is stored under. */
-async function ratingFor(request: Request, context: Context, revision: unknown) {
+/** The rating, checked: the editor may open it, it is one this site shows bottle photos for, and it has a saved address the photo is stored under. */
+async function ratingFor(request: Request, context: Context) {
   assertSameOrigin(request);
   const user = await requireCmsUser();
   const { id } = await context.params;
@@ -43,10 +43,13 @@ async function ratingFor(request: Request, context: Context, revision: unknown) 
   if (!KINDS.has(current.kind)) throw new CmsError(422, "Bottle photos are for ratings.");
   if (!BRANDS.has(current.brand)) throw new CmsError(422, "Bottle photos are not set up for this publication yet.");
   if (!current.slug || !/^[A-Za-z0-9._-]{1,200}$/.test(current.slug)) throw new CmsError(422, "Save the rating with a URL (letters, numbers and dashes) before adding a bottle photo.");
+  return { user, current, slug: current.slug };
+}
+
+function checkRevision(current: CmsDocument, revision: unknown) {
   const expected = Number(revision);
   if (!Number.isInteger(expected) || expected < 1) throw new CmsError(422, "Save requires the version you opened.");
   if (expected !== current.revision) throw new CmsError(409, "Another editor saved a newer version. Reload before changing the bottle photo.", "revision_conflict");
-  return { user, current, slug: current.slug };
 }
 
 /** Record the photo in the manifest scripts/bottle-images.ts keeps. A manifest that cannot be read is left alone, never replaced. */
@@ -78,8 +81,9 @@ function previewOf(document: CmsDocument) {
 
 export async function POST(request: Request, context: Context) {
   try {
-    const form = await request.formData();
-    const { user, current, slug } = await ratingFor(request, context, form.get("expected_revision"));
+    const { user, current, slug } = await ratingFor(request, context);
+    const form = await request.formData().catch(() => { throw new CmsError(422, "Choose an image."); });
+    checkRevision(current, form.get("expected_revision"));
     const bucket = bucketName();
     const uploaded = form.get("file");
     const index = form.get("media_index");
@@ -124,8 +128,8 @@ export async function POST(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   try {
-    const revision = new URL(request.url).searchParams.get("expected_revision");
-    const { user, current, slug } = await ratingFor(request, context, revision);
+    const { user, current, slug } = await ratingFor(request, context);
+    checkRevision(current, new URL(request.url).searchParams.get("expected_revision"));
     const bucket = bucketName();
     const key = `public/bottles/${current.brand}/${slug}.webp`;
     await getS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));

@@ -4217,3 +4217,5 @@ body.cp-about .cp-plate img { object-position: 40% 50%; }
 .mag-copy p { margin: 0; max-width: 62ch; color: var(--ink-2); }
 .mag-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 @media (max-width: 560px) { .mag-issue { grid-template-columns: 96px minmax(0, 1fr); } }
+/* Cookie consent (2026-11-09): the footer note confirming a Global Privacy Control signal was honored (site.js, WAConsent). */
+footer.site .gpc-note { margin-top: 8px; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); max-width: 32ch; }

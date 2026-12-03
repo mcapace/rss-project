@@ -90,8 +90,53 @@ export function framedByMat(data: Buffer, width: number, box: { x0: number; y0: 
   return total > 0 && light / total >= 0.8;
 }
 
+/**
+ * Clear what is not the product: stray pixels and the hairline edges of an old crop, which would otherwise stop the
+ * trim and leave the bottle small in its frame. A visible patch is kept when it is a real part of the picture (a
+ * box, a second bottle); a speck or a line one or two pixels thin that is not joined to the bottle goes.
+ */
+export function dropSpecks(data: Buffer, width: number, height: number): number {
+  const n = width * height;
+  const label = new Int32Array(n).fill(-1);
+  const parts: { area: number; x0: number; y0: number; x1: number; y1: number }[] = [];
+  const stack: number[] = [];
+  for (let start = 0; start < n; start++) {
+    if (label[start] !== -1 || data[start * 4 + 3] < 16) continue;
+    const id = parts.length;
+    const part = { area: 0, x0: width, y0: height, x1: -1, y1: -1 };
+    label[start] = id; stack.push(start);
+    while (stack.length) {
+      const p = stack.pop() as number;
+      const x = p % width, y = (p - x) / width;
+      part.area++;
+      if (x < part.x0) part.x0 = x; if (x > part.x1) part.x1 = x; if (y < part.y0) part.y0 = y; if (y > part.y1) part.y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if ((dx || dy) && nx >= 0 && ny >= 0 && nx < width && ny < height) {
+          const q = ny * width + nx;
+          if (label[q] === -1 && data[q * 4 + 3] >= 16) { label[q] = id; stack.push(q); }
+        }
+      }
+    }
+    parts.push(part);
+  }
+  if (parts.length < 2) return 0;
+  const largest = Math.max(...parts.map(part => part.area));
+  const drop = parts.map(part => {
+    const thin = Math.min(part.x1 - part.x0, part.y1 - part.y0) < 3;
+    return part.area < Math.max(24, largest * 0.004) || (thin && part.area < largest * 0.05);
+  });
+  let removed = 0;
+  for (let p = 0; p < n; p++) {
+    if (label[p] >= 0 && drop[label[p]]) { data[p * 4 + 3] = 0; removed++; }
+  }
+  // Faint pixels never join a part, yet they still stop the trim: clear them too.
+  for (let p = 0; p < n; p++) if (data[p * 4 + 3] > 0 && data[p * 4 + 3] < 16) data[p * 4 + 3] = 0;
+  return removed;
+}
+
 /** Bump when the treatment changes, so the next run redraws every stored shot. */
-export const SHOT_VERSION = 2;
+export const SHOT_VERSION = 3;
 
 /**
  * The standard shot. A photograph on a flat sweep has the sweep lifted. A cut-out (a transparent PNG) is kept as it
@@ -118,6 +163,7 @@ export async function standardShot(bytes: Buffer): Promise<{ webp: Buffer; lifte
       for (let y = 0; y < h; y++) region.copy(data, ((box.y0 + y) * width + box.x0) * 4, y * w * 4, (y + 1) * w * 4);
     }
   }
+  dropSpecks(data, width, height);
   const after = matShare(data, width, height);
   const cut = await sharp(data, { raw: { width, height, channels: 4 } }).trim({ threshold: 8 }).png().toBuffer({ resolveWithObject: true });
   const target = { width: FRAME.w - FRAME.pad * 2, height: FRAME.h - FRAME.pad * 2 };

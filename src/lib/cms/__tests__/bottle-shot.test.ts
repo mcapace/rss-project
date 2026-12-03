@@ -49,6 +49,15 @@ describe("standard bottle shot", () => {
     expect(at(0.5, 0.02)).toBe(0);
   });
 
+  it("ignores a stray pixel and a crop hairline, so the bottle still fills its frame", async () => {
+    const clean = await standardShot(await bottle({ r: 0, g: 0, b: 0, alpha: 0 }));
+    const svg = `<svg width="300" height="300" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="1" height="1" fill="#fff" fill-opacity="0.1"/><rect x="2" y="0" width="1" height="300" fill="#888"/></svg>`;
+    const messy = await sharp(await bottle({ r: 0, g: 0, b: 0, alpha: 0 })).composite([{ input: Buffer.from(svg) }]).png().toBuffer();
+    const shot = await standardShot(messy);
+    const box = async (webp: Buffer) => (await sharp(webp).trim({ threshold: 8 }).toBuffer({ resolveWithObject: true })).info;
+    expect((await box(shot.webp)).width).toBe((await box(clean.webp)).width);
+  });
+
   it("tries the full-size WordPress original before the thumbnail", () => {
     expect(sourceCandidates("https://x.test/a/b-300x300.jpg")).toEqual(["https://x.test/a/b.jpg", "https://x.test/a/b-300x300.jpg"]);
     expect(sourceCandidates("/files/galleries/A_300.png")).toEqual(["/files/galleries/A_300.png"]);

@@ -119,6 +119,13 @@ const FONTS = [
   { label: "Mono", value: "'JetBrains Mono', ui-monospace, monospace" },
 ];
 const SIZES = ["", "14px", "16px", "18px", "20px", "24px", "28px"];
+/* Characters editors reach for and keyboards hide: accents in distillery and brand names, dashes, curly quotes, fractions, marks, currency. */
+const SPECIAL_CHARACTERS: [string, string][] = [
+  ["Accents", "é è ê ë á à â ä í î ï ó ò ô ö ú ù û ü ñ ç ā ē ī ō ū É Á Ó Ö Ü Ñ"],
+  ["Punctuation", "– — ‘ ’ “ ” … · • § ¶ † ¿ ¡"],
+  ["Numbers and marks", "° ½ ¼ ¾ ⅓ ⅔ × ÷ ± № ™ ® © ℠"],
+  ["Currency", "$ £ € ¥ ¢"],
+];
 
 type Props = {
   html: string;
@@ -160,10 +167,12 @@ export function BodyEditor({ html, onChange, readOnly = false, images = [], sear
   const [field, setField] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [warning, setWarning] = useState("");
-  const [menu, setMenu] = useState<"" | "style" | "more">("");
+  const [menu, setMenu] = useState<"" | "style" | "more" | "chars">("");
+  const [newTab, setNewTab] = useState(true);
   const closeMenu = useCallback(() => setMenu(""), []);
   const menuRef = useDismiss(menu === "style", closeMenu);
   const moreRef = useDismiss(menu === "more", closeMenu);
+  const charsRef = useDismiss(menu === "chars", closeMenu);
   const preserveSource = useCallback(() => { setSourceMode(true); setPanel(""); setWarning("This story contains elements the visual editor cannot preserve. Its HTML is kept exactly here; use Preview to read it."); }, []);
 
   const collaborative = Boolean(collab);
@@ -251,6 +260,8 @@ export function BodyEditor({ html, onChange, readOnly = false, images = [], sear
     setFieldError("");
     if (panel === next) { setPanel(""); return; }
     setField(next === "link" ? (editor?.getAttributes("link").href as string | undefined) ?? "" : "");
+    // A new link opens in a new tab unless the editor clears the box; an existing link shows what it does now.
+    if (next === "link") { const link = editor?.getAttributes("link") ?? {}; setNewTab(link.href ? link.target === "_blank" : true); }
     setPanel(next);
   }
   function submitPanel(event: React.FormEvent) {
@@ -259,8 +270,7 @@ export function BodyEditor({ html, onChange, readOnly = false, images = [], sear
     if (panel === "link") {
       if (!value) chain().extendMarkRange("link").unsetLink().run();
       else if (/^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(value)) {
-        const external = /^https?:\/\//i.test(value) && !/whiskyadvocate\.com/i.test(value);
-        chain().extendMarkRange("link").setLink({ href: value, target: external ? "_blank" : null, rel: "noopener noreferrer" }).run();
+        chain().extendMarkRange("link").setLink({ href: value, target: newTab ? "_blank" : null, rel: "noopener noreferrer" }).run();
       }
       else { setFieldError("Enter an https:// URL, a site path, an email or a telephone link."); return; }
     } else if (panel === "video") {
@@ -314,6 +324,15 @@ export function BodyEditor({ html, onChange, readOnly = false, images = [], sear
       <button type="button" title="Link" aria-label="Link" aria-pressed={active?.link || panel === "link"} disabled={disabled} onClick={() => openPanel("link")}><LinkIcon size={16} strokeWidth={1.8} /></button>
       <button type="button" title="Insert image" aria-label="Insert image" aria-pressed={panel === "image"} disabled={disabled} onClick={() => openPanel("image")}><ImagePlus size={16} strokeWidth={1.8} /></button>
       <button type="button" title="Embed video" aria-label="Embed video" aria-pressed={panel === "video"} disabled={disabled} onClick={() => openPanel("video")}><Video size={16} strokeWidth={1.8} /></button>
+      <div ref={charsRef} style={{ display: "contents" }}>
+        <button type="button" title="Special characters" aria-label="Special characters" aria-haspopup="menu" aria-expanded={menu === "chars"} disabled={disabled} onClick={() => setMenu(menu === "chars" ? "" : "chars")} style={{ fontSize: 15, fontWeight: 600 }}>Ω</button>
+        {menu === "chars" && <div className="ed-menu ed-chars" role="menu" aria-label="Special characters" style={{ left: "auto", right: 0 }}>
+          {SPECIAL_CHARACTERS.map(([group, characters]) => <div key={group}>
+            <div className="ed-menu-label">{group}</div>
+            <div className="ed-chars-grid">{characters.split(" ").map(character => <button key={character} type="button" role="menuitem" title={`Insert ${character}`} aria-label={`Insert ${character}`} onClick={() => chain().insertContent(character).run()}>{character}</button>)}</div>
+          </div>)}
+        </div>}
+      </div>
       <div ref={moreRef} style={{ display: "contents" }}>
         <button type="button" title="More formatting" aria-label="More formatting" aria-haspopup="menu" aria-expanded={menu === "more"} disabled={disabled} onClick={() => setMenu(menu === "more" ? "" : "more")}><MoreHorizontal size={16} strokeWidth={1.8} /></button>
         {menu === "more" && <div className="ed-menu" role="menu" aria-label="More formatting" style={{ left: "auto", right: 0 }}>
@@ -339,6 +358,7 @@ export function BodyEditor({ html, onChange, readOnly = false, images = [], sear
     {warning && <div style={{ marginTop: 10 }}><Notice tone="warning">{warning}</Notice></div>}
     {panel && !sourceMode && <form style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 10 }} onSubmit={submitPanel}>
       <input className="ed-input" style={{ flex: "1 1 260px", maxWidth: 480 }} aria-label={panel === "link" ? "Link URL" : panel === "video" ? "Video URL" : "Image URL"} placeholder={panel === "link" ? "https://" : panel === "video" ? "https://www.youtube.com/watch?v=… or vimeo.com/…" : "https://…/image.jpg"} value={field} onChange={event => setField(event.target.value)} autoFocus />
+      {panel === "link" && <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}><input type="checkbox" className="ed-checkbox" checked={newTab} onChange={event => setNewTab(event.target.checked)} />Open in a new tab</label>}
       <button type="submit" className="ed-button sm primary">{panel === "link" ? "Apply link" : panel === "video" ? "Embed" : "Insert"}</button>
       <button type="button" className="ed-button sm" onClick={() => setPanel("")}>Cancel</button>
       {fieldError && <span role="alert" style={{ color: "var(--negative)", fontSize: 12.5 }}>{fieldError}</span>}

@@ -294,6 +294,9 @@
   function glossary(cb) { if (GLOSSARY) return cb(GLOSSARY); json("glossary.json").then(function (d) { if (BASE === "") d.forEach(function (t) { if (t.body) t.body = t.body.replace(/href="\/wa\//g, 'href="/'); }); GLOSSARY = d; cb(d); }).catch(dataError); }
   var SECTION_HREF = { news: "stories.html#news", features: "stories.html#features", guides: "guides.html", cocktails: "cocktails.html", travel: "travel.html", life: "stories.html#life" };
   function initials(name) { return (name || "WA").split(/\s+/).map(function (w) { return w[0]; }).join("").slice(0, 2).toUpperCase(); }
+  /* A byline can name more than one writer ("Danny Brandon and Julia Higgins", "A, B and C"): each is their own author. */
+  function authors(by) { return String(by || "").split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*/i).map(function (n) { return n.trim(); }).filter(Boolean); }
+  function wroteIt(st, name) { var n = String(name || "").toLowerCase(); return authors(st && st.by).some(function (a) { return a.toLowerCase() === n; }); }
   function storyHref(st) { return PATHS ? BASE + "/" + encodeURIComponent(st.slug) : "story.html#" + st.slug; }
   function storyRow(st) { return '<a href="' + storyHref(st) + '">' + (st.hero ? '<img class="th" src="' + st.hero + '" alt="" loading="lazy">' : '<span class="tag">' + SECTION[st.sec] + '</span>') + '<span><span class="nm">' + st.title + '</span><span class="sub">' + (st.dek || SECTION[st.sec] + " · " + st.by) + '</span></span><span class="when">' + when(st.d) + "</span></a>"; }
   function storyCard(st, cls) { return '<a class="story ' + cls + (st.hero ? " has-img" : "") + '" href="' + storyHref(st) + '">' + (st.hero ? '<img src="' + st.hero + '" alt="" loading="lazy">' : "") + '<span class="tag">' + SECTION[st.sec] + '</span><h3>' + st.title + "</h3><p>" + (st.dek || "") + "</p></a>"; }
@@ -301,7 +304,7 @@
     var esc = window.WAReader.escape;
     return '<article class="editorial-card"><a class="editorial-image" href="' + esc(storyHref(st)) + '" tabindex="-1" aria-hidden="true">' + (st.hero ? '<img src="' + esc(st.hero) + '" alt="" loading="lazy">' : '<span>Whisky Advocate</span>') + '</a><div class="editorial-copy"><span class="mono">' + esc(reason || SECTION[st.sec] || 'Story') + '</span><h3><a href="' + esc(storyHref(st)) + '">' + st.title + '</a></h3>' + (st.dek ? '<p>' + esc(st.dek).replace(/&lt;em&gt;/g, "<em>").replace(/&lt;\/em&gt;/g, "</em>").replace(/\*([^*]+)\*/g, "<em>$1</em>") + '</p>' : '') + '<span class="editorial-meta">' + esc(when(st.d)) + (st.min ? ' · ' + st.min + ' min read' : '') + '</span></div></article>';
   };
-  window.WA.stories = stories; window.WA.storyBySlug = storyBySlug; window.WA.storiesAll = function (cb) { stories(cb, { all: true }); }; window.WA.article = article; window.WA.glossary = glossary; window.WA.SECTION_HREF = SECTION_HREF; window.WA.when = when; window.WA.SECTION = SECTION; window.WA.initials = initials; window.WA.storyHref = storyHref; window.WA.storyRow = storyRow; window.WA.storyCard = storyCard; window.WA.archive = archive;
+  window.WA.stories = stories; window.WA.storyBySlug = storyBySlug; window.WA.storiesAll = function (cb) { stories(cb, { all: true }); }; window.WA.article = article; window.WA.glossary = glossary; window.WA.SECTION_HREF = SECTION_HREF; window.WA.when = when; window.WA.SECTION = SECTION; window.WA.initials = initials; window.WA.authors = authors; window.WA.wroteIt = wroteIt; window.WA.storyHref = storyHref; window.WA.storyRow = storyRow; window.WA.storyCard = storyCard; window.WA.archive = archive;
 
 
   /* The whole ratings archive (every published rating, names and numbers) and the notes, sharded by slug, on demand. */
